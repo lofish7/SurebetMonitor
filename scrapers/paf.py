@@ -238,9 +238,23 @@ def _classify_kambi_offer(
     else:
         period = "ft"
 
-    # Exclou sub-intervals temporals ("Total Goals - 0:00-4:59", "0:00-14:59"), combinades ("and") i especials
-    if re.search(r"\d+:\d+", crit_l) or " and " in crit_l or any(
-        tok in crit_l for tok in ("minute", "extra time", "penalt", "winning margin", "exact ", "both halves", "to win", "most ")
+    # Exclou sub-intervals temporals ("Total Goals - 0:00-4:59", "0:00-14:59"), combinades ("and"), curses a punts i especials
+    if crit.get("raceToValue") is not None or re.search(r"\d+:\d+", crit_l) or " and " in crit_l or any(
+        tok in crit_l
+        for tok in (
+            "minute",
+            "extra time",
+            "penalt",
+            "winning margin",
+            "exact ",
+            "both halves",
+            "to win",
+            "most ",
+            "first to",
+            "race to",
+            "highest ",
+            "interval ",
+        )
     ):
         return MARKET_OTHER, selection, None, line_str, f"kambi-{offer.get('id')}"
 
@@ -284,12 +298,13 @@ def _classify_kambi_offer(
             return N.MARKET_1X2, selection, "1h", None, None
         if sport in ("football", "soccer") and crit_en == "2nd Half":
             return N.MARKET_1X2, selection, "2h", None, None
-        if crit_l in ("moneyline - including overtime", "match odds") or (
-            sport in ("basketball", "tennis", "volleyball", "table_tennis", "badminton", "handball", "darts", "snooker", "mma", "boxing")
-            and selection in (N.SEL_HOME, N.SEL_AWAY)
-            and "draw no bet" not in crit_l
-        ):
-            return N.MARKET_MONEYLINE, selection, period, None, ("incl_ot" if "including overtime" in crit_l else None)
+        if len(offer.get("outcomes") or []) == 2 and selection in (N.SEL_HOME, N.SEL_AWAY):
+            if crit_l == "moneyline - including overtime":
+                return N.MARKET_MONEYLINE, selection, "ft", None, "incl_ot"
+            if crit_l in ("match odds", "moneyline"):
+                return N.MARKET_MONEYLINE, selection, "ft", None, None
+            if sport == "tennis" and crit_l in ("set 1", "1st set", "set 2", "2nd set"):
+                return N.MARKET_MONEYLINE, selection, period, None, None
         if crit_l in ("draw no bet", "draw no bet - 1st half", "draw no bet - 2nd half") and selection in (N.SEL_HOME, N.SEL_AWAY):
             return N.MARKET_MONEYLINE, selection, period, None, "dnb"
 

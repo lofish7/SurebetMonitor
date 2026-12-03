@@ -171,7 +171,7 @@ class LocalMonitorAgent:
     def _spawn_monitor(self) -> subprocess.Popen:
         if self._child is not None and self._child.poll() is None:
             return self._child
-        cmd = [sys.executable, str(ROOT / "main.py"), "--save", "--arbs", "--supabase"]
+        cmd = [sys.executable, "-u", str(ROOT / "main.py"), "--save", "--arbs", "--supabase"]
         bookies = get_env_secret("SUREBET_BOOKMAKERS")
         if bookies:
             cmd.extend(["--bookmakers", bookies])

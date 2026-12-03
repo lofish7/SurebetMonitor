@@ -198,6 +198,13 @@ class SupabasePublisher:
                 if resp.status_code not in (200, 204):
                     logger.warning("Supabase publish_monitor_cycle HTTP %s: %s", resp.status_code, resp.text[:250])
                     return False
+                logger.info(
+                    "Supabase publish_monitor_cycle OK (total=%d, surebets=%s, near=%s): %s",
+                    len(opportunities),
+                    summary.get("opportunities_count"),
+                    summary.get("near_arbs_count"),
+                    (resp.text or "").strip()[:300],
+                )
                 return True
             except Exception as exc:
                 logger.warning("Supabase publish_monitor_cycle error temporal: %s", exc)
