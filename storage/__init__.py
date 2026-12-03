@@ -1,0 +1,1 @@
+"""Emmagatzematge SQLite del monitor."""

@@ -1,0 +1,10 @@
+# Dependències de SurebetMonitor — mantenir mínimes i compatibles amb Linux ARM64
+requests>=2.31.0
+httpx>=0.27.0
+curl_cffi>=0.14.0
+
+# Proves (dev)
+pytest>=8.0.0
+
+# Mètriques de recursos (CPU/RAM). Opcional en runtime.
+psutil>=5.9.0
