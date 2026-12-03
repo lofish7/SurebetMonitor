@@ -42,6 +42,8 @@ class SurebetOpportunity:
     profit_rounded_max: float
     legs: List[BetLeg]
     warnings: List[str] = field(default_factory=list)
+    market_period: Optional[str] = None
+    market_line: Optional[str] = None
 
 
 def _effective_odd(odd: float, commission_rate: float) -> float:
@@ -61,6 +63,8 @@ def calculate_surebet(
     best_odds: List[Dict[str, Any]],
     total_stake: float = 100.0,
     round_step: float = 5.0,
+    market_period: Optional[str] = None,
+    market_line: Optional[str] = None,
 ) -> Optional[SurebetOpportunity]:
     """Calcula stakes òptims, ROI net (amb comissions) i topes max_stake."""
     if not best_odds or len(best_odds) < 2:
@@ -168,4 +172,6 @@ def calculate_surebet(
         profit_rounded_max=max(profits_rounded),
         legs=legs,
         warnings=warnings,
+        market_period=market_period,
+        market_line=market_line,
     )

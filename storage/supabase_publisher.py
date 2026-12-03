@@ -14,9 +14,10 @@ Tolerància a fallades:
 from __future__ import annotations
 
 import logging
+import re
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
@@ -25,6 +26,24 @@ from core.schemas import utcnow
 from engine.calculator import SurebetOpportunity
 
 logger = logging.getLogger(__name__)
+
+_NUMERIC_LINE_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+
+
+def _parse_market_key_meta(market_key: str) -> Tuple[str, Optional[str]]:
+    """Extreu `(market_period, market_line)` com a fallback si manquen al objecte."""
+    raw = str(market_key or "").strip()
+    if raw.startswith("DOUBLE_CHANCE_") and "|" in raw:
+        _, period_part = raw.split("|", 1)
+        return (period_part.strip() or "ft", None)
+
+    base = raw.split("|", 1)[0]
+    parts = [p for p in base.split(":") if p != ""]
+    if len(parts) >= 3 and _NUMERIC_LINE_RE.match(parts[-1]):
+        return parts[-2], parts[-1]
+    if len(parts) >= 2:
+        return parts[-1], None
+    return "ft", None
 
 
 def serialize_opportunity(
@@ -38,9 +57,9 @@ def serialize_opportunity(
     """Serialitza una SurebetOpportunity al format canònic de publish_monitor_cycle."""
     now = now_utc or utcnow()
     cap_map = leg_captured_at or {}
-    parts = opp.market_key.split(":")
-    m_period = parts[1] if len(parts) > 1 else "ft"
-    m_line = parts[2] if len(parts) > 2 else None
+    parsed_period, parsed_line = _parse_market_key_meta(opp.market_key)
+    m_period = opp.market_period or parsed_period
+    m_line = opp.market_line if opp.market_line is not None else parsed_line
     rules = sorted({l.settlement_rule for l in opp.legs if l.settlement_rule})
     comm_pct = round(max((l.commission_rate * 100.0 for l in opp.legs), default=0.0), 2)
 

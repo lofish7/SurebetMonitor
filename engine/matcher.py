@@ -296,6 +296,8 @@ def _find_double_chance_cross_opportunities(
                     best_odds=legs,
                     total_stake=total_stake,
                     round_step=round_step,
+                    market_period=period or "ft",
+                    market_line=None,
                 )
                 if opp and opp.roi_percent >= min_roi:
                     if phase == Phase.LIVE.value and len(cap_ts) >= 2:
@@ -380,6 +382,7 @@ def find_arbitrage_opportunities(
                 "market_key": r.market_key,
                 "settlement_rule": r.settlement_rule,
                 "period": r.market_period or "ft",
+                "line": r.market_line,
                 "player": player_name,
                 "team1": r.participants[0],
                 "team2": r.participants[1],
@@ -534,6 +537,8 @@ def find_arbitrage_opportunities(
                 best_odds=legs,
                 total_stake=total_stake,
                 round_step=round_step,
+                market_period=rep["period"],
+                market_line=rep["line"],
             )
             if opp and opp.roi_percent >= min_roi:
                 if phase == Phase.LIVE.value and len(cap_ts) >= 2:
