@@ -148,6 +148,19 @@ def _flip_selection(sel: str) -> str:
     return sel
 
 
+def _format_signed_handicap(raw_line: Optional[str], sel: str) -> Optional[str]:
+    if raw_line is None or sel not in (N.SEL_HOME, N.SEL_AWAY):
+        return None
+    try:
+        val = float(raw_line)
+    except (TypeError, ValueError):
+        return None
+    leg_val = val if sel == N.SEL_HOME else -val
+    if abs(leg_val) < 1e-9:
+        return "0.0"
+    return f"{leg_val:+.2f}".rstrip("0").rstrip(".")
+
+
 def _are_rules_compatible(r1: Optional[str], r2: Optional[str], *, allow_boosted_cross: bool) -> bool:
     if r1 == r2:
         return True
@@ -506,6 +519,10 @@ def find_arbitrage_opportunities(
                     f"{sel} ({src['player']})" if src["player"]
                     else (f"1 ({rep['team1']})" if sel == N.SEL_HOME else (f"2 ({rep['team2']})" if sel == N.SEL_AWAY else sel))
                 )
+                if rep["market_type"] == N.MARKET_HANDICAP:
+                    h_signed = _format_signed_handicap(rep["line"], sel)
+                    if h_signed is not None:
+                        label = f"{label} {h_signed}"
                 if src.get("captured_ts") is not None:
                     cap_ts.append(src["captured_ts"])
                 legs.append(
