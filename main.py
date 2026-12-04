@@ -23,7 +23,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -40,7 +40,7 @@ from storage.supabase_publisher import SupabasePublisher, serialize_opportunity 
 
 
 logger = logging.getLogger(__name__)
-_FREE_CHECK_BOOKS = {"paf", "jokerbet", "winamax", "betfair_sportsbook", "betway"}
+_FREE_CHECK_BOOKS = {"paf", "jokerbet", "winamax", "betfair_sportsbook", "betway", "williamhill"}
 _MAX_CANDIDATES = 12
 _BET365_MIN_ROI_PERCENT = 1.0
 _BET365_LOCAL_VERIFY_SECONDS = 90.0
@@ -291,8 +291,8 @@ def _verify_candidate_surebets(
         for key, (sport, markets) in requests.items():
             _, event_id, phase_name = key
             phase = Phase(phase_name)
-            # Betfair pot comprovar un únic mercat de manera inequívoca.
-            scopes = [{mid} for mid in sorted(markets)] if book == "betfair_sportsbook" else [markets]
+            # Betfair i William Hill poden comprovar un únic mercat de manera inequívoca.
+            scopes = [{mid} for mid in sorted(markets)] if book in ("betfair_sportsbook", "williamhill") else [markets]
             for scope in scopes:
                 if not scraper.breaker.is_available():
                     break
@@ -309,7 +309,7 @@ def _verify_candidate_surebets(
     checked = set()
     free_checks = 0
     if requests_by_book:
-        with ThreadPoolExecutor(max_workers=min(5, len(requests_by_book))) as pool:
+        with ThreadPoolExecutor(max_workers=min(6, len(requests_by_book))) as pool:
             futures = [pool.submit(check_provider, book, requests) for book, requests in requests_by_book.items()]
             for future in futures:
                 for key, scope, checked_at, ended_mono, records in future.result():
@@ -488,15 +488,21 @@ def run_cycle(
     st = state if state is not None else MonitorState()
     total_ok = 0
 
-    with ThreadPoolExecutor(max_workers=min(max_workers, len(target_keys))) as pool:
-        futs: Dict[Future[ScraperRunResult], BaseScraper] = {
-            pool.submit(scrapers_map[k].run_cycle): scrapers_map[k]
-            for k in target_keys
-        }
-        for fut, scraper in futs.items():
-            result = fut.result()
-            if _apply_scraper_result(scraper, result, db, save, st):
-                total_ok += 1
+    if due_keys is None and "bet365" in target_keys and len(target_keys) > 1:
+        phases = [[k for k in target_keys if k != "bet365"], ["bet365"]]
+    else:
+        phases = [target_keys]
+
+    for phase_keys in phases:
+        with ThreadPoolExecutor(max_workers=min(max_workers, len(phase_keys))) as pool:
+            futs: Dict[Future[ScraperRunResult], BaseScraper] = {
+                pool.submit(scrapers_map[k].run_cycle): scrapers_map[k]
+                for k in phase_keys
+            }
+            for fut, scraper in futs.items():
+                result = fut.result()
+                if _apply_scraper_result(scraper, result, db, save, st):
+                    total_ok += 1
 
     _evaluate_and_publish(
         st, scrapers_map, publisher, evaluate_arbs=evaluate_arbs, config=config, db=db, save=save,
@@ -564,6 +570,8 @@ def main(argv: list | None = None) -> int:
 
     # Bucle 24/7 no bloquejant amb prevenció de solapaments
     next_due: Dict[str, float] = {k: 0.0 for k in instances}
+    initial_free_pending: Set[str] = {k for k in instances if k != "bet365"}
+    bet365_warmup_deadline = (time.monotonic() + 90.0) if ("bet365" in instances and initial_free_pending) else 0.0
     in_flight: Dict[str, Future[ScraperRunResult]] = {}
     last_prune = time.monotonic()
 
@@ -578,6 +586,7 @@ def main(argv: list | None = None) -> int:
                     fut = in_flight[k]
                     if fut.done():
                         del in_flight[k]
+                        initial_free_pending.discard(k)
                         scraper = instances[k]
                         res = None
                         try:
@@ -597,7 +606,11 @@ def main(argv: list | None = None) -> int:
 
                 # 2. Llançar només els scrapers deguts que NO estiguin ja en execució
                 for k, t_due in next_due.items():
+                    if k == "bet365" and initial_free_pending and now_mono < bet365_warmup_deadline:
+                        continue
                     if k not in in_flight and now_mono >= t_due:
+                        if k == "bet365":
+                            bet365_warmup_deadline = 0.0
                         in_flight[k] = pool.submit(instances[k].run_cycle)
 
                 # 3. Recàlcul incremental només quan hi ha resultats nous

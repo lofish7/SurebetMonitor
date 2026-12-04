@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -24,7 +25,7 @@ from core.config import AppConfig, ScraperConfig, worktree_path
 from core.errors import BlockedError, NetworkError, ParseError, RateLimitedError
 from core.http_client import _retry_after
 from core.schemas import OddsRecord, OddsStatus, Phase, utcnow
-from scrapers.base import BaseScraper
+from scrapers.base import BaseScraper, EventOddsSnapshot
 
 try:
     from curl_cffi import requests as creq  # type: ignore
@@ -135,9 +136,21 @@ class WilliamHillScraper(BaseScraper):
         super().__init__(app_config, scraper_config)
         self._last_bytes_transferred = 0
         self._cooldown_store = PersistentCooldownStore(worktree_path("data/breaker_state.json"))
+        self._locator_lock = threading.Lock()
+        self._market_locator: Dict[Tuple[str, str], Tuple[str, str, str, str, Optional[str], int, Optional[str]]] = {}
+        self._event_locators: Dict[str, List[Tuple[str, str, str, str, Optional[str], int, Optional[str]]]] = {}
+        self._verify_cache: Dict[Tuple[str, str, Optional[str], Optional[str], int], Tuple[float, Set[str], EventOddsSnapshot]] = {}
 
-    def _get_json(self, sess, url: str, params: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
-        r = sess.get(url, params=params, timeout=self.config.http.timeout_seconds)
+    def _get_json(
+        self,
+        sess,
+        url: str,
+        params: Dict[str, Any],
+        *,
+        timeout: Optional[float] = None,
+        allow_not_found: bool = False,
+    ) -> Tuple[Optional[Dict[str, Any]], str]:
+        r = sess.get(url, params=params, timeout=timeout or self.config.http.timeout_seconds)
         content = r.content or b""
         self._last_bytes_transferred += len(content)
         if r.status_code in (401, 403, 405, 451):
@@ -153,6 +166,8 @@ class WilliamHillScraper(BaseScraper):
             exc = RateLimitedError("William Hill HTTP 429")
             exc.retry_after = ra
             raise exc
+        if allow_not_found and r.status_code in (404, 410):
+            return None, ""
         if r.status_code != 200:
             raise NetworkError(f"William Hill HTTP {r.status_code} a {url}")
         try:
@@ -239,9 +254,15 @@ class WilliamHillScraper(BaseScraper):
         sport_slug: str,
         comp_names: Dict[str, str],
         raw_ref: Optional[str] = None,
+        captured_at: Optional[datetime] = None,
+        sport_id: Optional[str] = None,
+        market_type_label: Optional[str] = None,
+        page: int = 0,
     ) -> List[OddsRecord]:
-        captured_at = utcnow()
+        obs_time = captured_at or utcnow()
         records: List[OddsRecord] = []
+        loc_updates_mkt: List[Tuple[Tuple[str, str], Tuple[str, str, str, str, Optional[str], int, Optional[str]]]] = []
+        loc_updates_ev: List[Tuple[str, Tuple[str, str, str, str, Optional[str], int, Optional[str]]]] = []
         for ev in payload.get("events") or []:
             if not isinstance(ev, dict):
                 continue
@@ -256,6 +277,11 @@ class WilliamHillScraper(BaseScraper):
             comp = comp_names.get(comp_id) or ev.get("competitionName")
             if not comp and any(_WH_ESPORTS_TAG_RE.search(t) for t in teams):
                 comp = "Esports Virtual"
+            loc = (
+                (sport, sport_id, sport_slug, market_type_label, comp_id or None, int(page), str(comp) if comp else None)
+                if (sport_id and market_type_label)
+                else None
+            )
             pathname = str(ev.get("pathname") or "").strip("/")
             url = (
                 f"https://sports.williamhill.es/betting/es-es/{sport_slug}/{ev_id}/{pathname}"
@@ -265,6 +291,9 @@ class WilliamHillScraper(BaseScraper):
 
             for m in ev.get("markets") or []:
                 mkt_id = str(m.get("id") or "")
+                if loc is not None and mkt_id:
+                    loc_updates_mkt.append(((ev_id, mkt_id), loc))
+                    loc_updates_ev.append((ev_id, loc))
                 m_active = m.get("active") is True and m.get("displayed", True) and not m.get("settled") and m.get("status") == "A"
                 for s in m.get("selections") or []:
                     s_active = s.get("active") is True and s.get("displayed", True) and not s.get("settled") and s.get("status") == "A"
@@ -293,14 +322,147 @@ class WilliamHillScraper(BaseScraper):
                         market_period=mperiod,
                         market_line=mline,
                         market_variant=mvariant,
-                        captured_at=captured_at,
+                        captured_at=obs_time,
                         event_url=url,
                         raw_ref=raw_ref,
                         scraper_version=self.version,
                     )
                     if not rec.validation_problems():
                         records.append(rec)
+        if loc_updates_mkt:
+            with self._locator_lock:
+                for k, loc_val in loc_updates_mkt:
+                    self._market_locator[k] = loc_val
+                for ev_k, loc_val in loc_updates_ev:
+                    locs = self._event_locators.setdefault(ev_k, [])
+                    if loc_val not in locs:
+                        locs.append(loc_val)
         return records
+
+    def fetch_event(
+        self,
+        event_id: str,
+        *,
+        market_id: Optional[str] = None,
+        sport: Optional[str] = None,
+        phase: Phase = Phase.PREMATCH,
+    ) -> Optional[List[OddsRecord]]:
+        """Reverifica en directe un esdeveniment/mercat usant el localitzador cacheadat."""
+        if self._cooldown_store.get_remaining(self.key) > 0 or creq is None:
+            return None
+
+        ev_key = str(event_id)
+        with self._locator_lock:
+            loc = self._market_locator.get((ev_key, str(market_id))) if market_id is not None else None
+            locators = [loc] if loc is not None else list(self._event_locators.get(ev_key) or [])
+        if sport:
+            locators = [entry for entry in locators if entry[0] == sport]
+        if not locators:
+            return None
+
+        skip_other = bool(self.scraper_config.options.get("skip_other", False))
+
+        def _query_slice(
+            sess,
+            loc_sport: str,
+            sp_id: str,
+            sp_slug: str,
+            mt_label: str,
+            comp_filter: Optional[str],
+            page_idx: int,
+            comp_map: Dict[str, str],
+        ) -> Tuple[Set[str], bool, EventOddsSnapshot]:
+            state_val = "PM" if phase == Phase.PREMATCH else None
+            cache_key = (sp_id, mt_label, comp_filter, state_val, page_idx)
+            now_mono = time.monotonic()
+            cached = self._verify_cache.get(cache_key)
+            if cached is not None and (now_mono - cached[0]) <= 5.0:
+                return cached[1], cached[2], cached[3]
+            params: Dict[str, Any] = {
+                "outright": "false",
+                "marketType": mt_label,
+                "source": _SOURCE,
+                "page": page_idx,
+            }
+            if comp_filter:
+                params["competitions"] = comp_filter
+            if state_val:
+                params["state"] = state_val
+            data, _ = self._get_json(sess, f"{_BASE}/{sp_id}", params, timeout=10.0, allow_not_found=True)
+            obs_time = utcnow()
+            if data is None:
+                snap = EventOddsSnapshot([], obs_time)
+                self._verify_cache[cache_key] = (now_mono, set(), False, snap)
+                return set(), False, snap
+            raw_evs = data.get("events") or []
+            raw_ids = {str(e.get("id") or "") for e in raw_evs if isinstance(e, dict)}
+            parsed = self.parse_events(
+                data,
+                sport=loc_sport,
+                sport_slug=sp_slug,
+                comp_names=comp_map,
+                raw_ref=None,
+                captured_at=obs_time,
+            )
+            snap = EventOddsSnapshot(parsed, obs_time)
+            has_more = bool(data.get("hasMore"))
+            self._verify_cache[cache_key] = (now_mono, raw_ids, has_more, snap)
+            return raw_ids, has_more, snap
+
+        def _check() -> List[OddsRecord]:
+            sess = creq.Session(impersonate="chrome124")
+            sess.headers.update(_HEADERS)
+            matched: List[OddsRecord] = []
+            seen_keys: Set[Tuple[str, str, str]] = set()
+            snap_times: List[datetime] = []
+            seen_queries: Set[Tuple[str, str, Optional[str], int]] = set()
+
+            try:
+                for loc_sport, sp_id, sp_slug, mt_label, comp_id, page_idx, comp_name in locators:
+                    comp_map = {comp_id: comp_name} if (comp_id and comp_name) else {}
+                    snaps: List[EventOddsSnapshot] = []
+                    if comp_id:
+                        q_key = (sp_id, mt_label, comp_id, 0)
+                        if q_key not in seen_queries:
+                            seen_queries.add(q_key)
+                            raw_ids, has_more, snap = _query_slice(sess, loc_sport, sp_id, sp_slug, mt_label, comp_id, 0, comp_map)
+                            snaps.append(snap)
+                            if ev_key not in raw_ids and (not raw_ids or has_more):
+                                fb_key = (sp_id, mt_label, None, page_idx)
+                                if fb_key not in seen_queries:
+                                    seen_queries.add(fb_key)
+                                    _, _, fb_snap = _query_slice(sess, loc_sport, sp_id, sp_slug, mt_label, None, page_idx, comp_map)
+                                    snaps.append(fb_snap)
+                    else:
+                        fb_key = (sp_id, mt_label, None, page_idx)
+                        if fb_key not in seen_queries:
+                            seen_queries.add(fb_key)
+                            _, _, fb_snap = _query_slice(sess, loc_sport, sp_id, sp_slug, mt_label, None, page_idx, comp_map)
+                            snaps.append(fb_snap)
+
+                    for snap in snaps:
+                        snap_times.append(snap.captured_at)
+                        for rec in snap:
+                            if rec.event_id != ev_key:
+                                continue
+                            if market_id is not None and rec.market_id != str(market_id):
+                                continue
+                            if rec.phase != phase:
+                                continue
+                            if skip_other and rec.market_type == N.MARKET_OTHER:
+                                continue
+                            dk = (rec.event_id, rec.market_id, rec.selection_id)
+                            if dk not in seen_keys:
+                                seen_keys.add(dk)
+                                matched.append(rec)
+
+                snapshot_dt = min(snap_times) if snap_times else utcnow()
+                return EventOddsSnapshot(matched, snapshot_dt)
+            finally:
+                if callable(getattr(sess, "close", None)):
+                    sess.close()
+
+        return self._run_event_check(_check)
 
     def fetch(self) -> List[OddsRecord]:
         self._last_bytes_transferred = 0
@@ -329,7 +491,7 @@ class WilliamHillScraper(BaseScraper):
             sport_id, sport_slug, market_entries = _SPORTS[sport]
             cfg_data, _ = self._get_json(sess, f"{_BASE}/{sport_id}/configuration", {"source": _SOURCE})
             comp_names: Dict[str, str] = {}
-            for grp in cfg_data.get("competitionFilters") or []:
+            for grp in (cfg_data or {}).get("competitionFilters") or []:
                 for c in grp.get("competitions") or []:
                     cid = str(c.get("competition_id") or "")
                     if cid and c.get("hasMatches"):
@@ -350,11 +512,18 @@ class WilliamHillScraper(BaseScraper):
                     if not include_live:
                         params["state"] = "PM"
                     data, raw_ref = self._get_json(sess, f"{_BASE}/{sport_id}", params)
-                    events = data.get("events") or []
+                    events = (data or {}).get("events") or []
                     if not events:
                         break
                     for rec in self.parse_events(
-                        data, sport=sport, sport_slug=sport_slug, comp_names=comp_names, raw_ref=raw_ref
+                        data or {},
+                        sport=sport,
+                        sport_slug=sport_slug,
+                        comp_names=comp_names,
+                        raw_ref=raw_ref,
+                        sport_id=sport_id,
+                        market_type_label=mt_label,
+                        page=page,
                     ):
                         if skip_other and rec.market_type == N.MARKET_OTHER:
                             continue
@@ -362,7 +531,7 @@ class WilliamHillScraper(BaseScraper):
                         if dk not in seen_keys and (include_live or rec.phase != Phase.LIVE):
                             seen_keys.add(dk)
                             records.append(rec)
-                    if not data.get("hasMore"):
+                    if not (data or {}).get("hasMore"):
                         break
                     page += 1
         return records

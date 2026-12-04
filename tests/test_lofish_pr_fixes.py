@@ -272,3 +272,185 @@ def test_bet365_quota_defaults_and_env_override(monkeypatch, tmp_path: Path):
     assert (paid_scraper.quota.hard_limit, paid_scraper.quota.preventive_global_stop, paid_scraper.quota.local_monthly_cap) == (5000, 4800, 5000)
     assert paid_scraper.quota.can_spend(600, now_utc=NOW)[0] is True
     assert MoviOddsQuotaGuard(tmp_path / "q2.json", hard_limit=5000, preventive_global_stop=4800).hard_limit == 5000
+
+
+def test_williamhill_fetch_event_uses_cached_competition_and_handles_absence_and_403(monkeypatch, tmp_path: Path):
+    breaker_file = tmp_path / "breaker.json"
+    monkeypatch.setattr("scrapers.williamhill.worktree_path", lambda rel: breaker_file)
+    monkeypatch.setattr("scrapers.williamhill.time.sleep", lambda s: None)
+    wh = WilliamHillScraper(
+        AppConfig(),
+        ScraperConfig(key="williamhill", options={"sports": ["soccer"], "max_pages": 1, "request_delay_seconds": 0}),
+    )
+
+    sample_ev = {
+        "id": "EV_WH_1",
+        "name": "Sevilla - Real Betis",
+        "startDateTime": "2026-12-06T20:00:00Z",
+        "competitionId": "OB_TY_LALIGA",
+        "isInPlay": False,
+        "pathname": "sevilla-real-betis",
+        "markets": [
+            {
+                "id": "M_WH_25",
+                "marketGroupNameToken": "|Total Match Goals Over/Under 2.5|",
+                "active": True,
+                "displayed": True,
+                "settled": False,
+                "status": "A",
+                "selections": [
+                    {"id": "S_O", "name": "Más de 2.5", "selectionType": "over", "currentPriceNum": 1, "currentPriceDen": 1, "active": True, "displayed": True, "settled": False, "status": "A"},
+                    {"id": "S_U", "name": "Menos de 2.5", "selectionType": "under", "currentPriceNum": 4, "currentPriceDen": 5, "active": True, "displayed": True, "settled": False, "status": "A"},
+                ],
+            }
+        ],
+    }
+
+    calls = []
+    mode = {"step": "fetch"}
+
+    class _FakeResp:
+        def __init__(self, status_code, payload=None):
+            self.status_code = status_code
+            self.content = b"{}"
+            self.headers = {}
+            self._payload = payload or {}
+
+        def json(self):
+            return self._payload
+
+    class _FakeSess:
+        def __init__(self, *a, **kw):
+            self.headers = {}
+
+        def get(self, url, params=None, timeout=None):
+            calls.append((url, dict(params or {})))
+            if url.endswith("/configuration"):
+                return _FakeResp(200, {"competitionFilters": [{"competitions": [{"competition_id": "OB_TY_LALIGA", "name": "LaLiga", "hasMatches": True}]}]})
+            if mode["step"] == "fetch":
+                if params.get("marketType") == "Total de goles Más/Menos 2.5 goles":
+                    return _FakeResp(200, {"events": [sample_ev], "hasMore": False})
+                return _FakeResp(200, {"events": [], "hasMore": False})
+            if mode["step"] == "verify_ok":
+                assert params.get("competitions") == "OB_TY_LALIGA"
+                assert params.get("state") == "PM"
+                return _FakeResp(200, {"events": [{**sample_ev, "markets": [{**sample_ev["markets"][0], "selections": [
+                    {**sample_ev["markets"][0]["selections"][0], "currentPriceNum": 6, "currentPriceDen": 5},
+                    sample_ev["markets"][0]["selections"][1],
+                ]}]}], "hasMore": False})
+            if mode["step"] == "verify_absent":
+                return _FakeResp(200, {"events": [], "hasMore": False})
+            return _FakeResp(403)
+
+    monkeypatch.setattr("scrapers.williamhill.creq", SimpleNamespace(Session=_FakeSess))
+    base_recs = wh.fetch()
+    assert len(base_recs) == 2
+
+    # Cache hit avoids redundant calls and returns fresh EventOddsSnapshot
+    calls.clear()
+    mode["step"] = "verify_ok"
+    refreshed = wh.fetch_event("EV_WH_1", market_id="M_WH_25", sport="soccer", phase=Phase.PREMATCH)
+    assert refreshed is not None and len(refreshed) == 2
+    assert {r.decimal_odds for r in refreshed} == {2.2, 1.8}
+    assert len(calls) == 1
+    # Immediate second check uses 5s cache (0 extra requests)
+    refreshed_cached = wh.fetch_event("EV_WH_1", market_id="M_WH_25", sport="soccer", phase=Phase.PREMATCH)
+    assert len(refreshed_cached) == 2
+    assert len(calls) == 1
+
+    # Confirmed absence returns empty EventOddsSnapshot ([])
+    wh._verify_cache.clear()
+    mode["step"] = "verify_absent"
+    absent = wh.fetch_event("EV_WH_1", market_id="M_WH_25", sport="soccer", phase=Phase.PREMATCH)
+    assert absent == [] and absent is not None
+
+    # HTTP 403 returns None and persists cooldown
+    wh._verify_cache.clear()
+    mode["step"] = "verify_403"
+    assert wh.fetch_event("EV_WH_1", market_id="M_WH_25", sport="soccer", phase=Phase.PREMATCH) is None
+    assert wh._cooldown_store.get_remaining("williamhill") > 0
+
+
+def test_verify_candidate_surebets_confirms_bet365_plus_williamhill_via_free_check(monkeypatch):
+    import main as monitor
+    from scrapers.base import BaseScraper, EventOddsSnapshot
+
+    now = datetime(2026, 12, 4, 15, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(monitor, "utcnow", lambda: now)
+
+    def _mk_pair(book, p_over, p_under, age_sec):
+        t = now - timedelta(seconds=age_sec)
+        return [
+            OddsRecord(
+                bookmaker=book, sport="soccer", market_type=N.MARKET_OVER_UNDER, market_period="ft",
+                market_variant="goals", market_line="2.5", selection=sel, decimal_odds=odd,
+                odds_status=OddsStatus.ACTIVE, event_id=f"ev-{book}", market_id=f"mk-{book}",
+                selection_id=sel.lower(), competition="Tercera", participants=("Derio", "Alaves C"),
+                start_time_utc=now + timedelta(hours=3), phase=Phase.PREMATCH, captured_at=t,
+            )
+            for sel, odd in ((N.SEL_OVER, p_over), (N.SEL_UNDER, p_under))
+        ]
+
+    class _MockWH(BaseScraper):
+        key = "williamhill"
+        def __init__(self):
+            super().__init__(AppConfig(), ScraperConfig(key="williamhill"))
+            self.calls = 0
+        def fetch(self):
+            return []
+        def fetch_event(self, event_id, *, market_id=None, sport=None, phase=Phase.PREMATCH):
+            self.calls += 1
+            return EventOddsSnapshot(_mk_pair("williamhill", 1.70, 2.20, 0), now)
+
+    class _MockB365(BaseScraper):
+        key = "bet365"
+        def __init__(self):
+            super().__init__(AppConfig(), ScraperConfig(key="bet365"))
+            self.calls = 0
+        def fetch(self):
+            self.calls += 1
+            return []
+
+    wh = _MockWH()
+    b365 = _MockB365()
+    state = monitor.MonitorState(latest_records={
+        "bet365": _mk_pair("bet365", 1.90, 1.80, 25),
+        "williamhill": _mk_pair("williamhill", 1.70, 2.20, 55),
+    })
+    confirmed = monitor._verify_candidate_surebets(state, {"bet365": b365, "williamhill": wh}, min_roi=0.01)
+    assert len(confirmed) == 1
+    assert wh.calls == 1
+    assert b365.calls == 0  # Confirmed via William Hill refresh without spending MoviOdds credits
+    assert list(state.last_verification.values()) == ["confirmed"]
+
+
+def test_run_cycle_runs_free_bookmakers_before_bet365():
+    import main as monitor
+    from scrapers.base import BaseScraper
+
+    order = []
+
+    class _OrderedScraper(BaseScraper):
+        def __init__(self, key):
+            self.key = key
+            self.name = key
+            super().__init__(AppConfig(), ScraperConfig(key=key))
+
+        def fetch(self):
+            order.append(self.key)
+            return [
+                OddsRecord(
+                    bookmaker=self.key, sport="soccer", market_type=N.MARKET_OVER_UNDER,
+                    market_period="ft", market_variant="goals", market_line="2.5",
+                    selection=sel, decimal_odds=1.95, odds_status=OddsStatus.ACTIVE,
+                    event_id="ev1", market_id="mk1", selection_id=sel.lower(),
+                    participants=("Alpha", "Beta"), start_time_utc=NOW + timedelta(hours=2),
+                    phase=Phase.PREMATCH, captured_at=NOW,
+                )
+                for sel in (N.SEL_OVER, N.SEL_UNDER)
+            ]
+
+    instances = {"paf": _OrderedScraper("paf"), "bet365": _OrderedScraper("bet365")}
+    ok = monitor.run_cycle(AppConfig(), None, False, instances=instances, evaluate_arbs=False)
+    assert ok == 2
+    assert order == ["paf", "bet365"]
