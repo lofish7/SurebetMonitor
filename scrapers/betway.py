@@ -15,8 +15,8 @@ import hashlib
 import json
 import logging
 import re
-import threading
 import time
+from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -26,9 +26,9 @@ from core.backoff import run_with_retries
 from core.config import AppConfig, ScraperConfig
 from core.errors import BlockedError, NetworkError, ParseError, RateLimitedError, RequestTimeout
 from core.http_client import fetch_text, new_session
-from core.schemas import OddsRecord, OddsStatus, Phase
 from core.supercuota_parser import parse_supercuota_event_and_sport, parse_supercuota_market
-from scrapers.base import BaseScraper
+from core.schemas import OddsRecord, OddsStatus, Phase, utcnow
+from scrapers.base import BaseScraper, EventOddsSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +129,9 @@ def find_match_emos(html: str) -> Dict[str, Any]:
                 continue
             found = _first_under(payload, "matchEmos")
             if isinstance(found, list):
-                return found[0] if found and isinstance(found[0], dict) else {}
+                if found and not isinstance(found[0], dict):
+                    raise ParseError("matchEmos amb un bloc invàlid")
+                return found[0] if found else {}
     raise ParseError("matchEmos absent del flux RSC: canvi de format o bloqueig silenciós")
 
 
@@ -177,9 +179,7 @@ class BetwayScraper(BaseScraper):
         super().__init__(app_config, scraper_config)
         self._session = new_session()
         self._last_bytes_transferred = 0
-        self._verify_lock = threading.Lock()
-        self._verify_cal_cache: Dict[str, Tuple[float, List[OddsRecord]]] = {}
-        self._boost_event_ids: Set[str] = set()
+        self._verify_cal_cache: Dict[str, Tuple[float, EventOddsSnapshot]] = {}
 
     # ---------------------------------------------------------------- transport
 
@@ -261,7 +261,13 @@ class BetwayScraper(BaseScraper):
                 sel = N.SEL_AWAY
             else:
                 return None
-            variant = "incl_ot" if sport == "basketball" else None
+            variant = None
+            if sport == "basketball":
+                label = N._clean_label(str(market.get("name") or ""))
+                if "sin prorroga" in label or "tiempo reglamentario" in label:
+                    variant = "regulation"
+                elif cname in ("money-line", "basketball-match-winner") or "prorroga incluida" in label:
+                    variant = "incl_ot"
             return N.MARKET_MONEYLINE, sel, "ft", None, variant, None
 
         if cname == "draw-no-bet" and sport == "soccer":
@@ -283,7 +289,6 @@ class BetwayScraper(BaseScraper):
             return N.MARKET_BTTS, sel, "ft", None, None, None
 
         if cname in ("-point-spread---0", "-basketball-handicap---0", "handicap"):
-            line = N.canonical_line(market.get("handicap"))
             if coupon_low in ("local", "1", "home"):
                 sel = N.SEL_HOME
             elif coupon_low in ("visitante", "2", "away"):
@@ -291,6 +296,7 @@ class BetwayScraper(BaseScraper):
             else:
                 return None
             variant = "points" if sport == "basketball" else ("games" if sport == "tennis" else None)
+            line = N.home_handicap_line(sel, outcome.get("handicap"))
             return N.MARKET_HANDICAP, sel, "ft", line, variant, None
 
         if cname in ("-total-points---0", "total-points"):
@@ -319,44 +325,33 @@ class BetwayScraper(BaseScraper):
         is_boost_hub: bool = False,
     ) -> Optional[OddsRecord]:
         """Converteix un outcome a OddsRecord preservant estats i normes de liquidació."""
-        ev_name = str(event.get("name") or "").strip()
-        sub = str(event.get("subcategoryName") or "").strip()
-        grp = str(event.get("groupName") or "").strip()
-
-        if is_boost_hub:
-            parsed_ev = parse_supercuota_event_and_sport(ev_name, grp, ev_name, is_betway=True)
-            if parsed_ev is None:
-                return None
-            sport, teams, prop_text = parsed_ev
-            parsed_mkt = parse_supercuota_market(prop_text, sport, teams[0], teams[1])
-            if parsed_mkt is not None:
-                market_type, selection, market_period, market_line, market_variant = parsed_mkt
-            else:
-                cname = str(market.get("marketCName") or "promo").strip().lower()
-                market_type = N.MARKET_OTHER
-                selection = prop_text or f"outcome_{outcome.get('id')}"
-                market_period, market_line, market_variant = "ft", None, f"betway_boost:{cname}"
+        name = str(event.get("name") or "")
+        promo = parse_supercuota_event_and_sport(name, event.get("groupName"), name, is_betway=True) if is_boost_hub else None
+        if promo:
+            sport, teams, description = promo
+            market_info = parse_supercuota_market(description, sport, *teams)
+            market_type, selection, market_period, market_line, market_variant = market_info or (
+                N.MARKET_OTHER, description, None, None, "betway_boost"
+            )
             settlement_rule = "betway_super_cuota"
-            boost_label = f"Betway Super Cuota: {ev_name}"
-            with self._verify_lock:
-                self._boost_event_ids.add(str(event_id))
         else:
-            teams = _parse_teams(ev_name)
+            teams = _parse_teams(str(event.get("name") or ""))
             if not teams:
                 return None
             sport = str(event.get("categoryCName") or "unknown").lower()
+
             classified = self._classify_market(
                 market,
                 sport,
                 outcome,
                 include_promo_variants=include_promo_variants,
-                is_boost_hub=False,
+                is_boost_hub=is_boost_hub,
             )
             if classified is None:
                 return None
             market_type, selection, market_period, market_line, market_variant, settlement_rule = classified
-            boost_label = None
 
+        cap = re.search(r"(?:apuesta\s+m[áa]xima|m[áa]x\.?)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*€", name, re.I) if is_boost_hub else None
         status = OddsStatus.ACTIVE
         decimal_odds: Optional[float] = None
         try:
@@ -378,6 +373,8 @@ class BetwayScraper(BaseScraper):
             else Phase.PREMATCH if started is False else Phase.UNKNOWN
         )
 
+        sub = str(event.get("subcategoryName") or "").strip()
+        grp = str(event.get("groupName") or "").strip()
         comp_resolved = competition or (f"{sub} - {grp}".strip(" -") or None)
 
         return OddsRecord(
@@ -401,8 +398,8 @@ class BetwayScraper(BaseScraper):
             raw_ref=raw_ref,
             scraper_version=self.version,
             is_boosted=is_boost_hub,
-            max_stake=25.0 if is_boost_hub else None,
-            boost_label=boost_label,
+            max_stake=float(cap[1].replace(",", ".")) if cap else None,
+            boost_label="Betway Super Cuota" if is_boost_hub else None,
             settlement_rule=settlement_rule,
         )
 
@@ -416,6 +413,7 @@ class BetwayScraper(BaseScraper):
         only_main_football: bool = True,
         include_promo_variants: bool = False,
         is_boost_hub: bool = False,
+        strict: bool = False,
     ) -> List[OddsRecord]:
         """Parseja els esdeveniments d'una pàgina RSC de Betway."""
         if only_main_football and not is_boost_hub:
@@ -423,28 +421,42 @@ class BetwayScraper(BaseScraper):
             blocks = [data] if data else []
         else:
             blocks = find_all_event_blocks(html)
+            if strict and not blocks:
+                # Un calendari explícitament buit conserva el contenidor matchEmos.
+                empty = find_match_emos(html)
+                if empty:
+                    blocks = [empty]
 
         records: List[OddsRecord] = []
         seen_keys: Set[Tuple[str, str, str]] = set()
         for data in blocks:
             events, markets, outcomes = (data.get(key) for key in ("events", "markets", "outcomes"))
             if not all(isinstance(section, dict) for section in (events, markets, outcomes)):
-                if only_main_football:
+                if only_main_football or strict:
                     raise ParseError("matchEmos sense events/markets/outcomes: format canviat")
                 continue
 
-            for event_id, event in events.items():
-                if not isinstance(event, dict) or event.get("outright"):
+            markets_by_event: Dict[str, List[dict]] = {}
+            for market in markets.values():
+                if not isinstance(market, dict):
+                    if strict:
+                        raise ParseError("Betway: mercat invàlid al calendari")
                     continue
-                for market in markets.values():
-                    if not isinstance(market, dict):
-                        continue
-                    if str(market.get("eventId")) != str(event_id):
-                        continue
+                markets_by_event.setdefault(str(market.get("eventId")), []).append(market)
+            for event_id, event in events.items():
+                if not isinstance(event, dict):
+                    if strict:
+                        raise ParseError("Betway: esdeveniment invàlid al calendari")
+                    continue
+                if event.get("outright"):
+                    continue
+                for market in markets_by_event.get(str(event_id), []):
                     if only_main_football and market.get("marketCName") != MAIN_MARKET_CNAME and not include_promo_variants:
                         continue
                     for outcome_id in market.get("outcomes") or []:
                         outcome = outcomes.get(str(outcome_id))
+                        if strict and not isinstance(outcome, dict):
+                            raise ParseError("Betway: falta una selecció al calendari")
                         if isinstance(outcome, dict):
                             rec = self._build_record(
                                 str(event_id),
@@ -464,49 +476,80 @@ class BetwayScraper(BaseScraper):
                                     records.append(rec)
         return records
 
+    def fetch_event(
+        self, event_id: str, *, market_id: Optional[str] = None,
+        sport: Optional[str] = None, phase: Phase = Phase.PREMATCH,
+    ) -> Optional[list[OddsRecord]]:
+        if not sport or not re.fullmatch(r"[a-z0-9]+(?:[-_][a-z0-9]+)*", sport):
+            return None
+        calendar = {"football": "soccer"}.get(sport, sport.replace("_", "-"))
+
+        def check() -> list[OddsRecord]:
+            cached = self._verify_cal_cache.get(calendar)
+            if cached is None or time.monotonic() >= cached[0]:
+                url = f"{_BASE_SPORTS}/cat/{calendar}/calendar"
+                with new_session() as session:
+                    response = fetch_text(session, url, timeout=10.0, headers=_HEADERS)
+                captured_at = utcnow()
+                captured_mono = time.monotonic()
+                if response.error == "blocked":
+                    raise BlockedError("Betway: accés denegat al calendari")
+                if response.error == "rate_limited":
+                    exc = RateLimitedError("Betway: límit de peticions al calendari")
+                    exc.retry_after = response.retry_after
+                    raise exc
+                if not response.ok:
+                    raise NetworkError("Betway: calendari no disponible")
+                raw_ref = hashlib.sha256(response.text.encode("utf-8")).hexdigest()
+                records = self.parse_tournament(
+                    response.text, url=url, raw_ref=raw_ref, only_main_football=False, strict=True,
+                    include_promo_variants=bool(self.scraper_config.options.get("include_promo_variants", False)),
+                )
+                snapshot = EventOddsSnapshot([replace(r, captured_at=captured_at) for r in records], captured_at)
+                cached = (captured_mono + 15.0, snapshot)
+                self._verify_cal_cache[calendar] = cached
+            records = [
+                r for r in cached[1]
+                if r.event_id == event_id and (market_id is None or r.market_id == market_id)
+            ]
+            return EventOddsSnapshot(records, cached[1].captured_at)
+
+        return self._run_event_check(check)
+
     # ---------------------------------------------------------------- discovery
 
     def _discover_urls(self) -> Tuple[List[str], Dict[str, str]]:
-        """Descobreix dinàmicament categories i grups en paral·lel, prioritzant calendaris complets."""
+        """Descobreix dinàmicament categories i grups en paral·lel, reaprofitant l'HTML ja descarregat."""
         urls: List[str] = []
         seen: Set[str] = set()
         prefetched: Dict[str, str] = {}
-        grp_urls: List[str] = []
-        seen_grps: Set[str] = set()
 
         def add_url(u: str) -> None:
             if u not in seen:
                 seen.add(u)
                 urls.append(u)
 
-        explicit_cats = self.scraper_config.options.get("categories")
-        allowed_cats = {str(c).strip().lower() for c in explicit_cats if str(c).strip()} if explicit_cats else None
-        cats: List[str] = [c for c in _DEFAULT_CATS if allowed_cats is None or c in allowed_cats]
+        cats: List[str] = list(_DEFAULT_CATS)
+        root_groups: List[str] = []
         try:
             home_html = self._fetch_html(_BASE_SPORTS)
             prefetched[_BASE_SPORTS] = home_html
             found_cats = sorted(set(_CAT_PATH_RE.findall(home_html + "\n" + "\n".join(extract_rsc_chunks(home_html)))))
             if found_cats:
-                filtered_cats = [c for c in found_cats if allowed_cats is None or c in allowed_cats]
-                if filtered_cats:
-                    cats = filtered_cats
-            for g in sorted(set(_GRP_PATH_RE.findall(home_html))):
-                g_cat = g.split("/", 1)[0]
-                if allowed_cats is None or g_cat in allowed_cats:
-                    gu = f"https://betway.es/es/es/sports/grp/{g}"
-                    if gu not in seen_grps:
-                        seen_grps.add(gu)
-                        grp_urls.append(gu)
+                cats = found_cats
+            root_groups = sorted(set(_GRP_PATH_RE.findall(home_html)))
         except BlockedError:
             raise
         except Exception as exc:
             logger.warning("Betway descoberta arrel fallida, usant categories base: %s", exc)
 
-        # Prioritzem els calendaris complets (/cat/{sport}/calendar) abans que les pàgines /grp/
+        workers = max(1, int(self.scraper_config.options.get("workers", 4)))
+
+        cats = list(dict.fromkeys([*_DEFAULT_CATS[:3], *cats]))
         for cat in cats:
             add_url(f"{_BASE_SPORTS}/cat/{cat}/calendar")
-
-        workers = max(1, int(self.scraper_config.options.get("workers", 4)))
+        for group in root_groups:
+            add_url(f"{_BASE_SPORTS}/grp/{group}")
 
         def _fetch_cat(cat: str) -> Tuple[str, str, Optional[str]]:
             cat_url = f"{_BASE_SPORTS}/cat/{cat}"
@@ -527,13 +570,7 @@ class BetwayScraper(BaseScraper):
                 dec = "\n".join(extract_rsc_chunks(cat_html))
                 for g in sorted(set(_GRP_PATH_RE.findall(cat_html + "\n" + dec))):
                     if g.startswith(f"{cat}/"):
-                        gu = f"https://betway.es/es/es/sports/grp/{g}"
-                        if gu not in seen_grps:
-                            seen_grps.add(gu)
-                            grp_urls.append(gu)
-
-        for gu in grp_urls:
-            add_url(gu)
+                        add_url(f"https://betway.es/es/es/sports/grp/{g}")
         return urls, prefetched
 
     # ------------------------------------------------------------------- cicle
@@ -636,60 +673,6 @@ class BetwayScraper(BaseScraper):
                 logger.warning("Betway boosts error: %s", exc)
 
         return records
-
-    def fetch_event(
-        self,
-        event_id: str,
-        *,
-        market_id: Optional[str] = None,
-        sport: Optional[str] = None,
-        phase: Phase = Phase.PREMATCH,
-    ) -> Optional[List[OddsRecord]]:
-        """Re-consulta ràpida per calendari d'esport o Super Cuotas amb micro-cau de 15s."""
-        if not event_id:
-            return None
-        with self._verify_lock:
-            is_boost = str(event_id) in self._boost_event_ids
-        cat_map = {"soccer": "soccer", "football": "soccer", "basketball": "basketball", "tennis": "tennis"}
-        cat = cat_map.get(str(sport or "").strip().lower().replace("_", "-"))
-        if is_boost:
-            cache_key = "__boosts__"
-            url = _BOOSTS_URL
-        elif cat:
-            cache_key = cat
-            url = f"{_BASE_SPORTS}/cat/{cat}/calendar"
-        else:
-            return None
-
-        with self._verify_lock:
-            cached = self._verify_cal_cache.get(cache_key)
-            now_mono = time.monotonic()
-            if cached and (now_mono - cached[0]) < 15.0:
-                cal_recs = cached[1]
-            else:
-                try:
-                    with new_session() as sess:
-                        res = fetch_text(sess, url, timeout=12.0, headers=_HEADERS)
-                except Exception as exc:
-                    logger.debug("Betway fetch_event %s error: %s", event_id, exc)
-                    return None
-                if res.error is not None or not res.text:
-                    return None
-                raw_ref = hashlib.sha256(res.text.encode("utf-8", errors="replace")).hexdigest()
-                try:
-                    cal_recs = self.parse_tournament(
-                        res.text,
-                        competition="Betway Super Cuotas" if is_boost else None,
-                        url=url,
-                        raw_ref=raw_ref,
-                        only_main_football=False,
-                        include_promo_variants=bool(self.scraper_config.options.get("include_promo_variants", False)),
-                        is_boost_hub=is_boost,
-                    )
-                except Exception:
-                    return None
-                self._verify_cal_cache[cache_key] = (time.monotonic(), cal_recs)
-        return [r for r in cal_recs if str(r.event_id) == str(event_id)]
 
     def close(self) -> None:
         self._session.close()

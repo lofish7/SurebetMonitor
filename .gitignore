@@ -1,26 +1,26 @@
-# Secrets & local environment
-.env
-.env.*
-!.env.example
-
-# Python & virtual environments
-.venv/
-venv/
+# Python
 __pycache__/
 *.py[cod]
-*$py.class
 *.egg-info/
+.venv/
+venv/
 
-# Runtime state, SQLite DB & logs
+# Estat local i dades generades (mai versionar bases de dades ni caches)
 data/
 logs/
 *.db
 *.db-wal
 *.db-shm
-*.log
 
-# OS / IDE
+# Captures brutes de treball (les mostres per als tests es congelen a tests/fixtures)
+scratch/
+
+# Secrets
+.env
+
+# Sistema
 .DS_Store
 Thumbs.db
-.vscode/
-.idea/
+
+# ZCode / agents
+.zcode/

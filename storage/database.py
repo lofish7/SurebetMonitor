@@ -102,8 +102,20 @@ def _iso(dt: Optional[datetime]) -> Optional[str]:
 
 
 class Database:
-    def __init__(self, db_path: str | Path):
+    def __init__(
+        self,
+        db_path: str | Path,
+        *,
+        retention_days_raw: int = 7,
+        max_raw_payload_bytes: int = 2 * 1024 * 1024,
+        max_raw_payload_store_bytes: int = 25 * 1024 * 1024,
+        max_raw_payload_count: int = 256,
+    ):
         self.db_path = Path(db_path)
+        self.retention_days_raw = int(retention_days_raw)
+        self.max_raw_payload_bytes = max(1, int(max_raw_payload_bytes))
+        self.max_raw_payload_store_bytes = max(1, int(max_raw_payload_store_bytes))
+        self.max_raw_payload_count = max(1, int(max_raw_payload_count))
         try:
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
             self.conn = sqlite3.connect(str(self.db_path))
@@ -113,6 +125,7 @@ class Database:
             self.conn.executescript(_SCHEMA)
             self._ensure_migrations()
             self.conn.commit()
+            self._trim_raw_payloads()
         except sqlite3.Error as exc:
             raise StorageError(f"No s'ha pogut obrir la BD {db_path}: {exc}") from exc
 
@@ -131,20 +144,93 @@ class Database:
         except sqlite3.Error:
             pass
 
+    def _trim_raw_payloads(self) -> None:
+        """Aplica retenció i topalls també a dades que ja existien en obrir."""
+        try:
+            if self.retention_days_raw <= 0:
+                self.conn.execute("DELETE FROM raw_payloads")
+            else:
+                cutoff = _iso(datetime.now(timezone.utc) - timedelta(days=self.retention_days_raw))
+                self.conn.execute("DELETE FROM raw_payloads WHERE fetched_at < ?", (cutoff,))
+            count = int(self.conn.execute("SELECT COUNT(*) AS n FROM raw_payloads").fetchone()["n"])
+            used = self._raw_storage_bytes()
+            while count > self.max_raw_payload_count or used > self.max_raw_payload_store_bytes:
+                oldest = self.conn.execute(
+                    "SELECT sha256, length(sha256) + length(bookmaker) + length(fetched_at) "
+                    "+ length(content_zlib) + 32 AS stored_bytes "
+                    "FROM raw_payloads ORDER BY fetched_at ASC, sha256 ASC LIMIT 1"
+                ).fetchone()
+                if oldest is None:
+                    break
+                self.conn.execute("DELETE FROM raw_payloads WHERE sha256 = ?", (oldest["sha256"],))
+                count -= 1
+                used -= int(oldest["stored_bytes"])
+            self.conn.commit()
+        except sqlite3.Error as exc:
+            self.conn.rollback()
+            raise StorageError(f"Error aplicant els límits de raw_payloads: {exc}") from exc
+
     # ---------------------------------------------------------------- payloads
 
-    def save_raw_payload(self, bookmaker: str, text: str, fetched_at: datetime) -> str:
-        """Comprimeix i guarda el payload original; retorna el raw_ref (sha256)."""
-        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        blob = zlib.compress(text.encode("utf-8"), level=6)
+    def _raw_storage_bytes(self) -> int:
+        row = self.conn.execute(
+            "SELECT COALESCE(SUM(length(sha256) + length(bookmaker) + length(fetched_at) "
+            "+ length(content_zlib) + 32), 0) AS n FROM raw_payloads"
+        ).fetchone()
+        return int(row["n"])
+
+    def save_raw_payload(self, bookmaker: str, text: str, fetched_at: datetime) -> Optional[str]:
+        """Desa un payload dins dels topalls locals; retorna None si no hi cap.
+
+        El contingut rebut ha d'estar sanititzat abans d'arribar aquí. El límit
+        de mida s'aplica al text UTF-8 i al magatzem comprimit, amb retenció i
+        expulsió FIFO per mantenir acotat el volum de la taula.
+        """
+        if self.retention_days_raw <= 0:
+            return None
+        if fetched_at.astimezone(timezone.utc) < datetime.now(timezone.utc) - timedelta(days=self.retention_days_raw):
+            return None
+        encoded = text.encode("utf-8")
+        if len(encoded) > self.max_raw_payload_bytes:
+            return None
+        digest = hashlib.sha256(encoded).hexdigest()
+        blob = zlib.compress(encoded, level=6)
+        fetched_at_text = _iso(fetched_at)
+        entry_bytes = len(blob) + len(digest) + len(bookmaker.encode("utf-8")) + len(fetched_at_text or "") + 32
+        if entry_bytes > self.max_raw_payload_store_bytes:
+            return None
         try:
+            cutoff = _iso(datetime.now(timezone.utc) - timedelta(days=self.retention_days_raw))
+            self.conn.execute("DELETE FROM raw_payloads WHERE fetched_at < ?", (cutoff,))
+            existing = self.conn.execute(
+                "SELECT 1 FROM raw_payloads WHERE sha256 = ?", (digest,)
+            ).fetchone()
+            if existing:
+                self.conn.commit()
+                return digest
+
+            count = int(self.conn.execute("SELECT COUNT(*) AS n FROM raw_payloads").fetchone()["n"])
+            used = self._raw_storage_bytes()
+            while count >= self.max_raw_payload_count or used + entry_bytes > self.max_raw_payload_store_bytes:
+                oldest = self.conn.execute(
+                    "SELECT sha256, length(sha256) + length(bookmaker) + length(fetched_at) "
+                    "+ length(content_zlib) + 32 AS stored_bytes "
+                    "FROM raw_payloads ORDER BY fetched_at ASC, sha256 ASC LIMIT 1"
+                ).fetchone()
+                if oldest is None:
+                    break
+                self.conn.execute("DELETE FROM raw_payloads WHERE sha256 = ?", (oldest["sha256"],))
+                count -= 1
+                used -= int(oldest["stored_bytes"])
+
             self.conn.execute(
                 "INSERT OR IGNORE INTO raw_payloads (sha256, bookmaker, fetched_at, size_bytes, content_zlib) "
                 "VALUES (?, ?, ?, ?, ?)",
-                (digest, bookmaker, _iso(fetched_at), len(text.encode("utf-8")), blob),
+                (digest, bookmaker, fetched_at_text, len(encoded), blob),
             )
             self.conn.commit()
         except sqlite3.Error as exc:
+            self.conn.rollback()
             raise StorageError(f"Error guardant raw payload: {exc}") from exc
         return digest
 
@@ -229,7 +315,7 @@ class Database:
 
     # ---------------------------------------------------------------- retenció
 
-    def prune(self, *, odds_days: int = 30, runs_days: int = 90, raws_days: int = 30) -> dict:
+    def prune(self, *, odds_days: int = 30, runs_days: int = 90, raws_days: int = 7) -> dict:
         """Esborra dades més velles que la política de retenció (dies)."""
         now = datetime.now(timezone.utc)
         result = {}

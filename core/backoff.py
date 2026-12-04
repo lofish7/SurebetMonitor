@@ -33,6 +33,7 @@ def run_with_retries(
     max_backoff: float = 60.0,
     sleep: Callable[[float], None] = time.sleep,
     on_retry: Optional[Callable[[int, str, float], None]] = None,
+    retry_rate_limited: bool = True,
 ) -> T:
     """Executa `operation` amb reintents per a errors temporals.
 
@@ -49,6 +50,8 @@ def run_with_retries(
             raise
         except RateLimitedError as exc:
             last_error = exc
+            if not retry_rate_limited:
+                raise
             retry_after = getattr(exc, "retry_after", None)
             wait = retry_after if retry_after and retry_after > 0 else compute_backoff_seconds(attempt, base=base, max_seconds=max_backoff)
             if attempt < max_attempts:

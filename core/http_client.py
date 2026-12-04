@@ -13,11 +13,14 @@ es classifica com a `blocked` perquè el scraper aturi les consultes.
 """
 from __future__ import annotations
 
+import math
 import os
 import re
 import subprocess
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Mapping, Optional
 
 import httpx
@@ -76,9 +79,14 @@ def _retry_after(headers: Mapping[str, str]) -> Optional[float]:
     if raw is None:
         return None
     try:
-        return float(raw)
-    except (TypeError, ValueError):
-        return None
+        seconds = float(raw)
+        return seconds if math.isfinite(seconds) and seconds >= 0 else None
+    except ValueError:
+        try:
+            retry_time = parsedate_to_datetime(raw)
+            return max(0.0, (retry_time - datetime.now(timezone.utc)).total_seconds())
+        except (TypeError, ValueError, OverflowError):
+            return None
 
 
 def new_session() -> requests.Session:
@@ -225,7 +233,7 @@ def fetch_text_curl(
     started = time.monotonic()
     cmd = [
         _CURL_BIN, "-s", "--max-time", str(int(timeout)),
-        "-A", user_agent, "--compressed",
+        "-A", user_agent, "--compressed", "-D", "-",
         "-w", f"\n{_CURL_STATUS_MARKER}%{{http_code}}",
     ]
     if extra_headers:
@@ -262,10 +270,24 @@ def fetch_text_curl(
             if parsed_status > 0:
                 status = parsed_status
 
+    response_headers = {}
+    while re.match(r"^HTTP/\S+ \d{3}\b", text):
+        separator = re.search(r"\r?\n\r?\n", text)
+        if not separator:
+            break
+        headers, body = text[:separator.start()], text[separator.end():]
+        response_headers = {}
+        for line in headers.splitlines()[1:]:
+            name, separator, value = line.partition(":")
+            if separator:
+                response_headers[name.strip().lower()] = value.strip()
+        text = body
     status_err = _classify_status(status)
     if status_err == "rate_limited":
         m_ra = _RETRY_AFTER_LINE_RE.search(text[:2000])
-        ra = float(m_ra.group(1)) if m_ra else None
+        ra = _retry_after(response_headers)
+        if ra is None and m_ra:
+            ra = float(m_ra.group(1))
         return FetchResult(url, status=status, text=text, retry_after=ra,
                            bytes_transferred=len(text.encode("utf-8")),
                            transport="curl", error="rate_limited", elapsed_ms=elapsed)

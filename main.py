@@ -15,26 +15,36 @@ Característiques:
 from __future__ import annotations
 
 import argparse
+import logging
+from collections import defaultdict
 import sys
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from core.config import get_env_secret, load_config      # noqa: E402
+from core.config import configure_raw_persistence, get_env_secret, load_config  # noqa: E402
 from core.logging_setup import setup_logging             # noqa: E402
-from core.schemas import OddsRecord, Phase, utcnow       # noqa: E402
-from engine.calculator import SurebetOpportunity         # noqa: E402
+from core.schemas import OddsRecord, OddsStatus, Phase, utcnow              # noqa: E402
+from engine.calculator import BetLeg, SurebetOpportunity         # noqa: E402
 from engine.matcher import find_arbitrage_opportunities  # noqa: E402
 from scrapers import SCRAPERS, build_scraper             # noqa: E402
 from scrapers.base import BaseScraper, ScraperRunResult  # noqa: E402
 from storage.database import Database                    # noqa: E402
 from storage.supabase_publisher import SupabasePublisher, serialize_opportunity  # noqa: E402
+
+
+logger = logging.getLogger(__name__)
+_FREE_CHECK_BOOKS = {"paf", "jokerbet", "winamax", "betfair_sportsbook", "betway"}
+_MAX_CANDIDATES = 12
+_BET365_MIN_ROI_PERCENT = 1.0
+_BET365_LOCAL_VERIFY_SECONDS = 90.0
+_BET365_GLOBAL_INTERVAL_SECONDS = 600.0
 
 
 @dataclass
@@ -46,6 +56,7 @@ class MonitorState:
     last_opportunities: List[SurebetOpportunity] = field(default_factory=list)
     verify_cooldowns: Dict[Tuple[str, str, str], float] = field(default_factory=dict)
     last_bet365_verify_mono: float = 0.0
+    last_verification: Dict[str, str] = field(default_factory=dict)
 
 
 def build_active_scrapers(config) -> Dict[str, BaseScraper]:
@@ -99,8 +110,28 @@ def _apply_scraper_result(
     db: Optional[Database],
     save: bool,
     state: MonitorState,
+    *,
+    preserve_on_failure: bool = False,
 ) -> bool:
     saved_count = 0
+    take_raw_payloads = getattr(scraper, "take_raw_payloads", None)
+    raw_payloads = take_raw_payloads() if callable(take_raw_payloads) else None
+    persisted_raw_refs: set[str] = set()
+    if raw_payloads and db is not None:
+        for expected_ref, (payload, fetched_at) in raw_payloads.items():
+            try:
+                stored_ref = db.save_raw_payload(scraper.key, payload, fetched_at)
+            except Exception as exc:
+                logger.warning("Winamax: no s'ha pogut persistir un payload segur (%s)", type(exc).__name__)
+                continue
+            if stored_ref == expected_ref:
+                persisted_raw_refs.add(stored_ref)
+    if raw_payloads is not None:
+        result.records_list = [
+            replace(record, raw_ref=record.raw_ref if record.raw_ref in persisted_raw_refs else None)
+            for record in result.records_list
+        ]
+
     if save and db is not None:
         if result.records_list:
             saved_count = db.save_records(result.records_list, save_events=True)
@@ -123,166 +154,248 @@ def _apply_scraper_result(
     if result.status == "ok":
         state.latest_records[scraper.key] = list(result.records_list)
         return True
-    # Mai reutilitzar quotes velles d'una casa que ha fallat o s'ha bloquejat
-    state.latest_records.pop(scraper.key, None)
+    # El sondeig ordinari substitueix la mostra. Una verificació fallida és inconclusa.
+    if not preserve_on_failure:
+        state.latest_records.pop(scraper.key, None)
     return False
-
-
-def _parse_leg_ts(raw_iso: Optional[str]) -> Optional[float]:
-    if not raw_iso:
-        return None
-    try:
-        dt = datetime.fromisoformat(str(raw_iso).replace("Z", "+00:00"))
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt.timestamp()
-    except ValueError:
-        return None
 
 
 def _merge_verified_records(
     state: MonitorState,
     bookmaker: str,
     event_id: str,
-    market_id: Optional[str],
-    fresh_records: List[OddsRecord],
-) -> None:
-    """Substitueix en memòria les quotes de l'esdeveniment (o mercat Betfair) verificat."""
-    prev = state.latest_records.get(bookmaker, [])
-    eid_str = str(event_id)
-    mid_str = str(market_id or "")
-    if bookmaker == "betfair_sportsbook" and mid_str:
-        kept = [r for r in prev if not (str(r.event_id or "") == eid_str and str(r.market_id or "") == mid_str)]
-    else:
-        kept = [r for r in prev if str(r.event_id or "") != eid_str]
-    kept.extend(fresh_records)
-    state.latest_records[bookmaker] = kept
+    verified_records: Optional[list[OddsRecord]],
+    *,
+    market_ids: Optional[set[str]] = None,
+    checked_at: datetime,
+) -> list[OddsRecord]:
+    """Aplica una resposta vàlida dins del seu abast, respectant captures posteriors."""
+    if verified_records is None:
+        return []
+
+    def in_scope(record: OddsRecord) -> bool:
+        return (
+            record.bookmaker == bookmaker and record.event_id == event_id
+            and (market_ids is None or record.market_id in market_ids)
+        )
+
+    def quote_key(record: OddsRecord) -> tuple:
+        return record.market_id, record.selection_id or record.selection, record.market_key, record.compatibility_key
+
+    previous = state.latest_records.get(bookmaker, [])
+    incoming = {}
+    captured_by_market = {}
+    for record in verified_records:
+        if record.bookmaker != bookmaker or record.event_id != event_id:
+            return []
+        if not in_scope(record):
+            continue
+        key = quote_key(record)
+        if key not in incoming or incoming[key].captured_at <= record.captured_at:
+            incoming[key] = record
+        first = captured_by_market.get(record.market_id)
+        captured_by_market[record.market_id] = min(first, record.captured_at) if first else record.captured_at
+
+    snapshot_at = getattr(verified_records, "captured_at", checked_at)
+    remaining = []
+    for record in previous:
+        if not in_scope(record):
+            remaining.append(record)
+            continue
+        key = quote_key(record)
+        updated = incoming.get(key)
+        watermark = updated.captured_at if updated else captured_by_market.get(record.market_id, snapshot_at)
+        if record.captured_at > watermark:
+            remaining.append(record)
+            incoming.pop(key, None)
+    applied = list(incoming.values())
+    state.latest_records[bookmaker] = remaining + applied
+    return applied
 
 
-def _collect_records(state: MonitorState) -> List[OddsRecord]:
-    out: List[OddsRecord] = []
-    for recs in state.latest_records.values():
-        out.extend(recs)
-    return out
+def _capture_time(leg: BetLeg) -> Optional[datetime]:
+    return datetime.fromisoformat(leg.captured_at) if leg.captured_at else None
+
+
+def _needs_free_check(opp: SurebetOpportunity, now: datetime) -> bool:
+    threshold = 3.0 if opp.phase == Phase.LIVE.value else 25.0
+    captures = [_capture_time(leg) for leg in opp.legs]
+    if any(captured is None for captured in captures):
+        return True
+    oldest, newest = min(captures), max(captures)
+    return max((now - oldest).total_seconds(), (newest - oldest).total_seconds()) >= threshold
+
+
+def _needs_bet365_check(opp: SurebetOpportunity, now: datetime) -> bool:
+    for leg in opp.legs:
+        if leg.bookmaker == "bet365":
+            cap = _capture_time(leg)
+            if cap is None or (now - cap).total_seconds() >= 45.0:
+                return True
+    return False
+
+
+def _verification_candidates(state: MonitorState, now: datetime) -> list[SurebetOpportunity]:
+    return [
+        opp for opp in find_arbitrage_opportunities(
+            [record for records in state.latest_records.values() for record in records],
+            min_roi=0.01, max_live_age_seconds=90.0, max_live_skew_seconds=90.0,
+            now_utc=now,
+        )
+        if opp.roi_percent > 0
+    ][:_MAX_CANDIDATES]
 
 
 def _verify_candidate_surebets(
     state: MonitorState,
     instances: Dict[str, BaseScraper],
     *,
-    config: Any = None,
+    min_roi: float,
+    config=None,
     db: Optional[Database] = None,
     save: bool = False,
-    in_flight: Optional[Dict[str, Future]] = None,
+    in_flight=None,
     next_due: Optional[Dict[str, float]] = None,
-    prematch_stale_s: float = 25.0,
-    live_stale_s: float = 3.0,
-    bet365_stale_s: float = 45.0,
-    bet365_cooldown_s: float = 90.0,
-    max_candidates: int = 12,
-) -> Dict[str, int]:
-    """Doble verificació sota demanda (Stage 1 gratis + Stage 2 Bet365 protegit per cooldown)."""
-    all_records = _collect_records(state)
-    if not all_records:
-        return {"before": 0, "free_checks": 0, "b365_check": 0, "after": 0}
-
-    candidates = [
-        o for o in find_arbitrage_opportunities(
-            all_records,
-            min_roi=0.01,
-            max_live_age_seconds=90.0,
-            max_live_skew_seconds=90.0,
-        )
-        if o.roi_percent > 0.0
-    ][:max_candidates]
-    if not candidates:
-        return {"before": 0, "free_checks": 0, "b365_check": 0, "after": 0}
-
-    now_epoch = utcnow().timestamp()
+) -> List[SurebetOpportunity]:
+    started = utcnow()
+    initial = _verification_candidates(state, started)
+    initial_ids = {opp.id for opp in initial}
+    free_required_ids = {opp.id for opp in initial if _needs_free_check(opp, started)}
+    active = in_flight if in_flight is not None else {}
     now_mono = time.monotonic()
-    running_keys = set(in_flight.keys()) if in_flight else set()
+    state.verify_cooldowns = {
+        key: until for key, until in state.verify_cooldowns.items() if until > now_mono
+    }
 
-    # Stage 1: re-consulta quirúrgica gratuïta d'esdeveniment únic (PAF, Jokerbet, Winamax, Betfair, Betway)
-    tasks: Dict[Tuple[str, str, str], Tuple[str, Optional[str], Phase]] = {}
-    for opp in candidates:
-        is_live = opp.phase == Phase.LIVE.value
-        leg_times = [_parse_leg_ts(l.captured_at) for l in opp.legs]
-        valid_times = [t for t in leg_times if t is not None]
-        max_leg_ts = max(valid_times) if valid_times else now_epoch
-        skew_s = (max_leg_ts - min(valid_times)) if len(valid_times) >= 2 else 0.0
-        any_live_stale = is_live and (
-            skew_s >= live_stale_s
-            or any((now_epoch - t) >= live_stale_s for t in valid_times)
-        )
+    requests_by_book = defaultdict(dict)
+    for opp in sorted(initial, key=lambda opp: opp.phase != Phase.LIVE.value):
+        if opp.id not in free_required_ids:
+            continue
+        for leg in opp.legs:
+            book = leg.bookmaker
+            if (book not in _FREE_CHECK_BOOKS or book not in instances or book in active
+                    or not leg.event_id or not leg.market_id):
+                continue
+            scraper = instances[book]
+            if type(scraper).fetch_event is BaseScraper.fetch_event or not scraper.breaker.is_available():
+                continue
+            key = (book, leg.event_id, opp.phase)
+            if key in state.verify_cooldowns:
+                continue
+            request = requests_by_book[book].setdefault(key, (opp.sport, set()))
+            request[1].add(leg.market_id)
 
-        for leg, l_ts in zip(opp.legs, leg_times):
-            bk = leg.bookmaker
-            if bk == "bet365" or bk not in instances or bk in running_keys or not leg.event_id:
-                continue
-            age_s = (now_epoch - l_ts) if l_ts is not None else 9999.0
-            rel_lag_s = (max_leg_ts - l_ts) if l_ts is not None else 0.0
-            need_verify = (
-                any_live_stale
-                if is_live
-                else (age_s >= prematch_stale_s or rel_lag_s >= prematch_stale_s)
-            )
-            if not need_verify:
-                continue
-            mkt_scope = str(leg.market_id or "") if bk == "betfair_sportsbook" else ""
-            cd_key = (bk, str(leg.event_id), mkt_scope)
-            cd_window = 4.0 if is_live else 15.0
-            if (now_mono - state.verify_cooldowns.get(cd_key, 0.0)) < cd_window:
-                continue
-            state.verify_cooldowns[cd_key] = now_mono
-            ph_enum = Phase.LIVE if is_live else Phase.PREMATCH
-            tasks[cd_key] = (opp.sport, leg.market_id, ph_enum)
+    def check_provider(book, requests):
+        results = []
+        scraper = instances[book]
+        for key, (sport, markets) in requests.items():
+            _, event_id, phase_name = key
+            phase = Phase(phase_name)
+            # Betfair pot comprovar un únic mercat de manera inequívoca.
+            scopes = [{mid} for mid in sorted(markets)] if book == "betfair_sportsbook" else [markets]
+            for scope in scopes:
+                if not scraper.breaker.is_available():
+                    break
+                market_id = next(iter(scope)) if len(scope) == 1 else None
+                checked_at = utcnow()
+                try:
+                    records = scraper.fetch_event(event_id, market_id=market_id, sport=sport, phase=phase)
+                except Exception:
+                    logger.debug("No s'ha pogut verificar el detall de %s", book, exc_info=True)
+                    records = None
+                results.append((key, scope, checked_at, time.monotonic(), records))
+        return results
 
+    checked = set()
     free_checks = 0
-    if tasks:
-        def _run_one(item: Tuple[Tuple[str, str, str], Tuple[str, Optional[str], Phase]]):
-            (bk, eid, mkt_scope), (sp, mid, ph_enum) = item
-            recs = instances[bk].fetch_event(eid, market_id=mid or mkt_scope or None, sport=sp, phase=ph_enum)
-            return bk, eid, (mid or mkt_scope or None), recs
-
-        with ThreadPoolExecutor(max_workers=min(6, len(tasks))) as pool:
-            for bk, eid, mid, recs in pool.map(_run_one, tasks.items()):
-                if recs is not None:
-                    _merge_verified_records(state, bk, eid, mid, recs)
+    if requests_by_book:
+        with ThreadPoolExecutor(max_workers=min(5, len(requests_by_book))) as pool:
+            futures = [pool.submit(check_provider, book, requests) for book, requests in requests_by_book.items()]
+            for future in futures:
+                for key, scope, checked_at, ended_mono, records in future.result():
+                    book, event_id, phase = key
+                    cooldown = 4.0 if phase == Phase.LIVE.value else 15.0
+                    state.verify_cooldowns[key] = ended_mono + cooldown
                     free_checks += 1
+                    applied = _merge_verified_records(
+                        state, book, event_id, records, market_ids=scope, checked_at=checked_at,
+                    )
+                    if applied and save and db is not None:
+                        db.save_records(applied, save_events=True)
+                    checked.update(
+                        (r.bookmaker, r.event_id, r.market_id, r.selection_id, r.phase.value, r.captured_at.isoformat())
+                        for r in applied if r.odds_status == OddsStatus.ACTIVE
+                    )
 
-    # Stage 2: només si sobreviu una surebet amb Bet365 i la foto té > bet365_stale_s, refresca MoviOdds sota cooldown
-    b365_check = 0
-    if "bet365" in instances and "bet365" not in running_keys:
-        mid_records = _collect_records(state)
-        surviving = [
-            o for o in find_arbitrage_opportunities(mid_records, min_roi=0.01)
-            if o.roi_percent > 0.0
-        ]
-        now_epoch2 = utcnow().timestamp()
-        need_b365 = False
-        for opp in surviving:
+    after_free = utcnow()
+    remaining = _verification_candidates(state, after_free) if free_checks else initial
+    bet365 = instances.get("bet365")
+    bet365_check = "no"
+    now_mono = time.monotonic()
+    old_reservation = getattr(bet365, "last_reservation_mono", None)
+    needs_bet365 = any(
+        opp.id in initial_ids and opp.roi_percent >= _BET365_MIN_ROI_PERCENT and _needs_bet365_check(opp, after_free)
+        for opp in remaining
+    )
+    if (
+        needs_bet365 and bet365 is not None and "bet365" not in active
+        and bet365.breaker.is_available()
+        and (not state.last_bet365_verify_mono or now_mono - state.last_bet365_verify_mono >= _BET365_LOCAL_VERIFY_SECONDS)
+        and (old_reservation is None or now_mono - old_reservation >= _BET365_GLOBAL_INTERVAL_SECONDS)
+    ):
+        state.last_bet365_verify_mono = now_mono
+        result = bet365.run_cycle()  # La reserva i el consum es gestionen exclusivament dins del scraper.
+        success = _apply_scraper_result(bet365, result, db, save, state, preserve_on_failure=True)
+        bet365_check = "ok" if success else result.status
+        new_reservation = getattr(bet365, "last_reservation_mono", None)
+        if next_due is not None:
+            retry_after = result.retry_after_seconds or 0.0
+            if success or new_reservation != old_reservation:
+                cfg = config.scrapers.get("bet365") if config is not None else None
+                interval = (cfg or bet365.scraper_config).interval_seconds
+                next_due["bet365"] = time.monotonic() + max(_BET365_GLOBAL_INTERVAL_SECONDS, interval, retry_after)
+            elif retry_after:
+                next_due["bet365"] = max(next_due.get("bet365", 0.0), time.monotonic() + retry_after)
+        if success:
+            remaining = _verification_candidates(state, utcnow())
+
+    final_time = utcnow()
+    strict = find_arbitrage_opportunities(
+        [record for records in state.latest_records.values() for record in records],
+        min_roi=min_roi, now_utc=final_time,
+    )
+    pending_ids = {opp.id for opp in remaining}
+    state.last_verification = {
+        opp.id: "pending" if opp.id in pending_ids else "discarded" for opp in initial
+    }
+    confirmed = []
+    for opp in strict:
+        if opp.roi_percent <= 0:
+            confirmed.append(opp)
+            continue
+        if opp.id not in initial_ids or _needs_bet365_check(opp, final_time):
+            continue
+        if opp.id in free_required_ids or _needs_free_check(opp, final_time):
+            missing = False
+            threshold = 3.0 if opp.phase == Phase.LIVE.value else 25.0
             for leg in opp.legs:
-                if leg.bookmaker == "bet365":
-                    l_ts = _parse_leg_ts(leg.captured_at)
-                    if l_ts is None or (now_epoch2 - l_ts) >= bet365_stale_s:
-                        need_b365 = True
-                        break
-            if need_b365:
-                break
+                signature = (leg.bookmaker, leg.event_id, leg.market_id, leg.selection_id, opp.phase, leg.captured_at)
+                captured = _capture_time(leg)
+                if leg.bookmaker in _FREE_CHECK_BOOKS:
+                    missing |= signature not in checked
+                elif leg.bookmaker != "bet365":
+                    missing |= captured is None or (final_time - captured).total_seconds() >= threshold
+            if missing:
+                continue
+        state.last_verification[opp.id] = "confirmed"
+        confirmed.append(opp)
 
-        if need_b365 and (time.monotonic() - state.last_bet365_verify_mono) >= bet365_cooldown_s:
-            res = instances["bet365"].run_cycle()
-            _apply_scraper_result(instances["bet365"], res, db, save, state)
-            now_after = time.monotonic()
-            state.last_bet365_verify_mono = now_after
-            b365_check = 1
-            if next_due is not None and config is not None and "bet365" in config.scrapers:
-                next_due["bet365"] = now_after + max(10, int(config.scrapers["bet365"].interval_seconds))
-
-    after_cnt = len([o for o in find_arbitrage_opportunities(_collect_records(state), min_roi=0.01) if o.roi_percent > 0.0])
-    if free_checks or b365_check:
-        print(f"[VERIFY] free_checks={free_checks} b365_check={b365_check} | candidatas={len(candidates)} -> confirmadas={after_cnt}")
-    return {"before": len(candidates), "free_checks": free_checks, "b365_check": b365_check, "after": after_cnt}
+    if initial:
+        logger.info(
+            "[VERIFY] free_checks=%d b365_check=%s | candidatas=%d -> confirmadas=%d",
+            free_checks, bet365_check, len(initial), sum(v == "confirmed" for v in state.last_verification.values()),
+        )
+    return confirmed
 
 
 def _evaluate_and_publish(
@@ -292,54 +405,55 @@ def _evaluate_and_publish(
     *,
     evaluate_arbs: bool,
     min_roi: float = -1.0,
-    verify_candidates: bool = True,
-    config: Any = None,
+    config=None,
     db: Optional[Database] = None,
     save: bool = False,
-    in_flight: Optional[Dict[str, Future]] = None,
+    in_flight=None,
     next_due: Optional[Dict[str, float]] = None,
 ) -> List[SurebetOpportunity]:
-    if verify_candidates and (evaluate_arbs or (publisher is not None and publisher.is_configured)):
-        _verify_candidate_surebets(
-            state,
-            instances,
-            config=config,
-            db=db,
-            save=save,
-            in_flight=in_flight,
-            next_due=next_due,
-        )
-
-    all_records = _collect_records(state)
-
     opps: List[SurebetOpportunity] = []
-    if (evaluate_arbs or (publisher is not None and publisher.is_configured)) and all_records:
-        opps = find_arbitrage_opportunities(all_records, min_roi=min_roi)
+    if evaluate_arbs or (publisher is not None and publisher.is_configured):
+        opps = _verify_candidate_surebets(
+            state, instances, min_roi=min_roi, config=config, db=db, save=save,
+            in_flight=in_flight, next_due=next_due,
+        )
     state.last_opportunities = opps
 
     pos_opps = [o for o in opps if o.roi_percent > 0.0]
     if evaluate_arbs and pos_opps:
-        print(f"[ENGINE] {len(pos_opps)} surebets positives detectades (total finestra={len(opps)}):")
+        print(f"[ENGINE] {len(pos_opps)} surebets positives confirmades (total finestra={len(opps)}):")
         for o in pos_opps[:10]:
             legs_txt = " | ".join(f"{l.bookmaker}:{l.outcome_label}@{l.odd}" for l in o.legs)
             print(f"  [+{o.roi_percent:.2f}%] {o.sport} {o.event_title} [{o.market_key}] -> {legs_txt}")
 
     if publisher is not None and publisher.is_configured:
-        # Mapa auxiliar per capturar timestamp real i competició de cada cama
-        cap_map: Dict[str, str] = {}
-        for r in all_records:
-            cap_map[f"{r.bookmaker}|{r.selection}"] = r.captured_at.isoformat()
-
-        serialized = [
-            serialize_opportunity(o, leg_captured_at=cap_map)
-            for o in opps[:100]
-        ]
+        now = utcnow()
+        serialized = []
+        for opp in opps[:100]:
+            captures = [_capture_time(leg) for leg in opp.legs]
+            if not captures or any(cap is None for cap in captures):
+                continue
+            max_age = 15 if opp.phase == Phase.LIVE.value else 480
+            remaining_ttl = max_age - (now - min(captures)).total_seconds()
+            if remaining_ttl > 0:
+                payload = serialize_opportunity(opp, ttl_seconds=remaining_ttl, now_utc=now)
+                if opp.roi_percent > 0.0:
+                    for leg in payload["bookmakers"]:
+                        leg["verification_status"] = "confirmed"
+                serialized.append(payload)
         b365 = instances.get("bet365")
         quota_info = b365.quota.status() if (b365 is not None and hasattr(b365, "quota")) else None
         summary = {
-            "total_records": len(all_records),
-            "opportunities_count": len(pos_opps),
-            "near_arbs_count": len(opps) - len(pos_opps),
+            "total_records": sum(len(records) for records in state.latest_records.values()),
+            "opportunities_count": sum(item["opportunity_type"] == "SUREBET" for item in serialized),
+            "near_arbs_count": sum(item["opportunity_type"] == "NEAR_ARB" for item in serialized),
+            "verification": {
+                "detected": len(state.last_verification),
+                **{
+                    status: sum(value == status for value in state.last_verification.values())
+                    for status in ("confirmed", "pending", "discarded")
+                },
+            },
             "active_bookmakers": sum(1 for v in state.bookmakers_status.values() if v.get("status") == "active"),
             "last_generation": utcnow().isoformat(),
         }
@@ -385,13 +499,7 @@ def run_cycle(
                 total_ok += 1
 
     _evaluate_and_publish(
-        st,
-        scrapers_map,
-        publisher,
-        evaluate_arbs=evaluate_arbs,
-        config=config,
-        db=db,
-        save=save,
+        st, scrapers_map, publisher, evaluate_arbs=evaluate_arbs, config=config, db=db, save=save,
     )
     return total_ok
 
@@ -399,7 +507,11 @@ def run_cycle(
 def main(argv: list | None = None) -> int:
     parser = argparse.ArgumentParser(description="Monitor de quotes multiesportiu 24/7")
     parser.add_argument("--once", action="store_true", help="un sol cicle concurrent i surt")
-    parser.add_argument("--save", action="store_true", help="persistir a SQLite")
+    parser.add_argument("--save", action="store_true", help="persistir snapshots i execucions a SQLite; també raws si estan habilitats")
+    parser.add_argument(
+        "--save-raw-payloads", action="store_true",
+        help="persistir només projeccions raw segures a SQLite (opt-in explícit)",
+    )
     parser.add_argument("--arbs", action="store_true", help="avaluar surebets en temps real")
     parser.add_argument("--supabase", action="store_true", help="publicar oportunitats i estat a Supabase")
     parser.add_argument("--bookmakers", type=str, default="", help="llista separada per comes de cases a executar")
@@ -407,7 +519,16 @@ def main(argv: list | None = None) -> int:
 
     config = load_config()
     setup_logging(config.logging)
-    db = Database(config.storage.db_path) if args.save else None
+    configure_raw_persistence(
+        config.storage, save_snapshots=args.save, save_raw_payloads=args.save_raw_payloads
+    )
+    db = Database(
+        config.storage.db_path,
+        retention_days_raw=config.storage.retention_days_raw,
+        max_raw_payload_bytes=config.storage.max_raw_payload_bytes,
+        max_raw_payload_store_bytes=config.storage.max_raw_payload_store_bytes,
+        max_raw_payload_count=config.storage.max_raw_payload_count,
+    ) if args.save or args.save_raw_payloads else None
     publisher = SupabasePublisher() if args.supabase else None
     instances = build_active_scrapers(config)
     raw_bm = (args.bookmakers or get_env_secret("SUREBET_BOOKMAKERS") or "").strip()
@@ -458,10 +579,10 @@ def main(argv: list | None = None) -> int:
                     if fut.done():
                         del in_flight[k]
                         scraper = instances[k]
+                        res = None
                         try:
                             res = fut.result()
                             _apply_scraper_result(scraper, res, db, args.save, state)
-                            dirty = True
                         except Exception as exc:
                             state.latest_records.pop(k, None)
                             state.bookmakers_status[k] = {
@@ -469,8 +590,10 @@ def main(argv: list | None = None) -> int:
                                 "last_attempt_status": "error",
                                 "last_error": str(exc),
                             }
+                        dirty = True
                         interval = max(10, int(config.scrapers[k].interval_seconds))
-                        next_due[k] = time.monotonic() + interval
+                        retry_after = res.retry_after_seconds if res is not None else None
+                        next_due[k] = time.monotonic() + max(interval, retry_after or 0.0)
 
                 # 2. Llançar només els scrapers deguts que NO estiguin ja en execució
                 for k, t_due in next_due.items():
@@ -480,15 +603,8 @@ def main(argv: list | None = None) -> int:
                 # 3. Recàlcul incremental només quan hi ha resultats nous
                 if dirty:
                     _evaluate_and_publish(
-                        state,
-                        instances,
-                        publisher,
-                        evaluate_arbs=args.arbs,
-                        config=config,
-                        db=db,
-                        save=args.save,
-                        in_flight=in_flight,
-                        next_due=next_due,
+                        state, instances, publisher, evaluate_arbs=args.arbs,
+                        config=config, db=db, save=args.save, in_flight=in_flight, next_due=next_due,
                     )
 
                 # 4. Retenció SQLite horària
@@ -496,7 +612,7 @@ def main(argv: list | None = None) -> int:
                     db.prune(
                         odds_days=config.storage.retention_days_odds,
                         runs_days=config.storage.retention_days_runs,
-                        raws_days=config.storage.retention_days_odds,
+                        raws_days=config.storage.retention_days_raw,
                     )
                     last_prune = now_mono
 

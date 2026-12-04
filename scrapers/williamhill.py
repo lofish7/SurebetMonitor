@@ -22,6 +22,7 @@ from core import normalizer as N
 from core.circuit_breaker import PersistentCooldownStore
 from core.config import AppConfig, ScraperConfig, worktree_path
 from core.errors import BlockedError, NetworkError, ParseError, RateLimitedError
+from core.http_client import _retry_after
 from core.schemas import OddsRecord, OddsStatus, Phase, utcnow
 from scrapers.base import BaseScraper
 
@@ -79,7 +80,7 @@ _SPORTS: Dict[str, Tuple[str, str, List[Tuple[str, int]]]] = {
 }
 
 _WH_ESPORTS_TAG_RE = re.compile(
-    r"\((?!(?:women|fem\.?|femenin[oa]|ladies|reserves?|reservas?|res\.?|u\d+|chile|peru|ecuador|colombia|bolivia|paraguay|uruguay|brasil|brazil|mexico|cuba)\b)[A-Z][a-z0-9_]{3,}\)",
+    r"\((?!(?i:women|fem\.?|femenin[oa]|ladies|reserves?|reservas?|res\.?|u\d+|chile|peru|ecuador|colombia|bolivia|paraguay|uruguay|brasil|brazil|mexico|cuba)\b)[A-Z][a-z0-9_]{3,}\)",
 )
 
 _TEAM_SEPARATORS = (" \u208b ", "\u208b", " - ", " – ", " — ", " vs ", " v ")
@@ -145,8 +146,10 @@ class WilliamHillScraper(BaseScraper):
             )
             raise BlockedError(f"William Hill HTTP {r.status_code} (bloqueig CloudFront/WAF)")
         if r.status_code == 429:
-            ra_raw = r.headers.get("Retry-After")
-            ra = float(ra_raw) if ra_raw and ra_raw.isdigit() else None
+            ra = _retry_after(r.headers)
+            self._cooldown_store.set_cooldown(
+                self.key, ra if ra is not None else self.config.breaker.cooldown_seconds, "HTTP 429"
+            )
             exc = RateLimitedError("William Hill HTTP 429")
             exc.retry_after = ra
             raise exc
@@ -160,13 +163,9 @@ class WilliamHillScraper(BaseScraper):
         return data, raw_ref
 
     @staticmethod
-    def _classify_market(
-        sport: str,
-        m: Dict[str, Any],
-        s: Dict[str, Any],
-        participants: Optional[Tuple[str, str]] = None,
-    ) -> Tuple[str, str, Optional[str], Optional[str], Optional[str]]:
+    def _classify_market(sport: str, m: Dict[str, Any], s: Dict[str, Any], participants=None) -> Tuple[str, str, Optional[str], Optional[str], Optional[str]]:
         token = str(m.get("marketGroupNameToken") or "").strip()
+        label = N._clean_label(token.strip("|") or str(m.get("name") or ""))
         sel_name = str(s.get("name") or "").strip()
         fb = str(s.get("fbResult") or "").upper()
         stype = str(s.get("selectionType") or "").lower()
@@ -210,12 +209,12 @@ class WilliamHillScraper(BaseScraper):
             if token in ("|Money Line|", "|Ganador del partido|"):
                 sel = N.SEL_HOME if (fb == "H" or stype == "home") else (N.SEL_AWAY if (fb == "A" or stype == "away") else sel_name)
                 return N.MARKET_MONEYLINE, sel, "ft", None, "incl_ot"
-            if token in ("|Spread|", "|Spread Static|", "|Spread Static Lines|"):
+            if token in ("|Spread|", "|Spread Static|", "|Spread Static Lines|") or label == "handicap":
                 sel = N.SEL_HOME if stype == "home" else (N.SEL_AWAY if stype == "away" else sel_name)
-                return N.MARKET_HANDICAP, sel, "ft", N.canonical_line(m.get("line")), "points"
-            if token in ("|Total Points|", "|Total Points Static|", "|Total Points Static Lines|"):
+                return N.MARKET_HANDICAP, sel, "ft", N.home_handicap_line(sel, s.get("name"), label=True), "points"
+            if token in ("|Total Points|", "|Total Points Static|", "|Total Points Static Lines|") or label == "total de puntos":
                 sel = N.SEL_OVER if stype == "over" else (N.SEL_UNDER if stype == "under" else sel_name)
-                return N.MARKET_OVER_UNDER, sel, "ft", N.canonical_line(m.get("line")), "points"
+                return N.MARKET_OVER_UNDER, sel, "ft", N.canonical_line(m.get("line")) or N.canonical_line(N.extract_line(sel_name)), "points"
 
         if sport == "tennis":
             if token in ("|Match Betting|", "|Match Betting Live|", "|Ganador del partido|"):
@@ -226,7 +225,7 @@ class WilliamHillScraper(BaseScraper):
                 return N.MARKET_OVER_UNDER, sel, "ft", N.canonical_line(m.get("line")), "games"
             if token == "|Static Game Handicap Betting|":
                 sel = N.SEL_HOME if stype == "home" else (N.SEL_AWAY if stype == "away" else sel_name)
-                return N.MARKET_HANDICAP, sel, "ft", N.canonical_line(m.get("line")), "games"
+                return N.MARKET_HANDICAP, sel, "ft", N.home_handicap_line(sel, s.get("name"), label=True), "games"
 
         return N.MARKET_OTHER, sel_name or str(s.get("id") or "unknown"), None, (
             str(m.get("line")) if m.get("line") is not None else None
@@ -312,12 +311,12 @@ class WilliamHillScraper(BaseScraper):
             raise NetworkError("curl_cffi no instal·lat per William Hill")
 
         opts = self.scraper_config.options
-        delay = float(opts.get("request_delay_seconds", 0.45))
-        max_pages = max(1, int(opts.get("max_pages", 15)))
+        delay = float(opts.get("request_delay_seconds", 0.35))
         market_pages_cfg = opts.get("market_pages") or {}
         include_live = bool(opts.get("include_live", True))
         skip_other = bool(opts.get("skip_other", False))
-        selected_sports = opts.get("sports") or ["soccer", "basketball", "tennis"]
+        max_pages = max(1, int(opts.get("max_pages", 15)))
+        selected_sports = opts.get("sports") or list(_SPORTS.keys())
 
         sess = creq.Session(impersonate="chrome124")
         sess.headers.update(_HEADERS)
@@ -328,8 +327,15 @@ class WilliamHillScraper(BaseScraper):
             if sport not in _SPORTS:
                 continue
             sport_id, sport_slug, market_entries = _SPORTS[sport]
-            # Consulta paginada global per esport (evita ?competitions=id1,id2 que retorna buit)
+            cfg_data, _ = self._get_json(sess, f"{_BASE}/{sport_id}/configuration", {"source": _SOURCE})
             comp_names: Dict[str, str] = {}
+            for grp in cfg_data.get("competitionFilters") or []:
+                for c in grp.get("competitions") or []:
+                    cid = str(c.get("competition_id") or "")
+                    if cid and c.get("hasMatches"):
+                        comp_names[cid] = str(c.get("name") or "").strip()
+
+            # Consulta paginada global per esport (evita ?competitions=id1,id2 que sovint torna buit o dispara 403 WAF)
             for mt_label, default_pages in market_entries:
                 mt_cap = max(1, min(max_pages, int(market_pages_cfg.get(mt_label, default_pages))))
                 page = 0
@@ -353,7 +359,7 @@ class WilliamHillScraper(BaseScraper):
                         if skip_other and rec.market_type == N.MARKET_OTHER:
                             continue
                         dk = (str(rec.event_id), str(rec.market_id), str(rec.selection_id))
-                        if dk not in seen_keys:
+                        if dk not in seen_keys and (include_live or rec.phase != Phase.LIVE):
                             seen_keys.add(dk)
                             records.append(rec)
                     if not data.get("hasMore"):

@@ -59,6 +59,10 @@ _PAF_HEADERS = {
     "Accept-Encoding": "gzip, deflate",
 }
 
+_DETAIL_PARAMS = {
+    "lang": "es_ES", "market": "ES", "client_id": 2, "channel_id": 1, "includeParticipants": "true",
+}
+
 _NBA_PLAYER_PROPS = {
     "Points scored by the player - Including Overtime": "points",
     "Rebounds by the player - Including Overtime": "rebounds",
@@ -72,22 +76,6 @@ _NBA_PLAYER_PROPS = {
     "Blocks by the player - Including Overtime": "blocks",
     "Steals & Blocks by the player - Including Overtime": "stocks",
 }
-
-_PAF_BK_MILESTONE_SUFFIXES: Tuple[Tuple[str, str], ...] = (
-    ("points, rebounds & assists by the player - including overtime", "pra"),
-    ("points & assists by the player - including overtime", "pa"),
-    ("points & rebounds by the player - including overtime", "pr"),
-    ("rebounds & assists by the player - including overtime", "ra"),
-    ("steals & blocks by the player - including overtime", "stocks"),
-    ("three-point field goals made by the player - including overtime", "threes"),
-    ("points scored by the player - including overtime", "points"),
-    ("rebounds by the player - including overtime", "rebounds"),
-    ("assists by the player - including overtime", "assists"),
-    ("steals by the player - including overtime", "steals"),
-    ("blocks by the player - including overtime", "blocks"),
-)
-_PAF_MILESTONE_RE = re.compile(r"^(\d+)\+\s+(.+)$")
-_OPTA_NOTE_RE = re.compile(r"\s*\(settled using opta data\)\s*", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -194,6 +182,27 @@ class KambiPafHttpTransport:
         )
 
 
+_PAF_BK_MILESTONE_SUFFIXES: Tuple[Tuple[str, str], ...] = (
+    ("points, rebounds & assists by the player - including overtime", "pra"),
+    ("points & assists by the player - including overtime", "pa"),
+    ("points & rebounds by the player - including overtime", "pr"),
+    ("rebounds & assists by the player - including overtime", "ra"),
+    ("steals & blocks by the player - including overtime", "stocks"),
+    ("three-point field goals made by the player - including overtime", "threes"),
+    ("points scored by the player - including overtime", "points"),
+    ("rebounds by the player - including overtime", "rebounds"),
+    ("assists by the player - including overtime", "assists"),
+    ("steals by the player - including overtime", "steals"),
+    ("blocks by the player - including overtime", "blocks"),
+)
+
+
+_PAF_MILESTONE_RE = re.compile(r"^(\d+)\+\s+(.+)$")
+
+
+_OPTA_NOTE_RE = re.compile(r"\s*\(settled using opta data\)\s*", re.IGNORECASE)
+
+
 def _classify_kambi_offer(
     offer: dict,
     outcome: dict,
@@ -207,9 +216,8 @@ def _classify_kambi_offer(
     conservant sempre els camps originals (mai es descarta silenciosament).
     """
     crit = offer.get("criterion") or {}
-    crit_raw = str(crit.get("englishLabel") or crit.get("label") or "").replace("\u2019", "'").strip()
-    crit_en = _OPTA_NOTE_RE.sub(" ", crit_raw).strip()
-    crit_en = re.sub(r"\s+", " ", crit_en)
+    crit_en = str(crit.get("englishLabel") or crit.get("label") or "").strip()
+    crit_en = _OPTA_NOTE_RE.sub(" ", crit_en.replace("’", "\x27")).strip()
     crit_l = crit_en.lower()
     bo_type_id = (offer.get("betOfferType") or {}).get("id")
     outcome_type = _text(outcome.get("type")) or _identifier(outcome.get("id"), "outcome.id")
@@ -223,46 +231,27 @@ def _classify_kambi_offer(
 
     line_dec = _scaled(outcome.get("line"), 1000)
     line_str = N.canonical_line(line_dec)
-
-    # Període explícit
-    if "1st half" in crit_l or "first half" in crit_l:
-        period: Optional[str] = "1h"
-    elif "2nd half" in crit_l or "second half" in crit_l:
+    period = "ft"
+    if re.search(r"\b(?:1st|first) half\b", crit_l) or crit_l == "half time":
+        period = "1h"
+    elif re.search(r"\b(?:2nd|second) half\b", crit_l):
         period = "2h"
-    elif "1st set" in crit_l or "set 1" in crit_l:
-        period = "set_1"
-    elif "2nd set" in crit_l or "set 2" in crit_l:
-        period = "set_2"
-    elif "quarter" in crit_l:
-        return MARKET_OTHER, selection, None, line_str, f"kambi-{offer.get('id')}"
-    else:
-        period = "ft"
+    elif set_match := re.search(r"\b([1-5])(?:st|nd|rd|th) set\b|\bset ([1-5])\b", crit_l):
+        period = f"set_{set_match[1] or set_match[2]}"
 
-    # Exclou sub-intervals temporals ("Total Goals - 0:00-4:59", "0:00-14:59"), combinades ("and"), curses a punts i especials
-    if crit.get("raceToValue") is not None or re.search(r"\d+:\d+", crit_l) or " and " in crit_l or any(
-        tok in crit_l
-        for tok in (
-            "minute",
-            "extra time",
-            "penalt",
-            "winning margin",
-            "exact ",
-            "both halves",
-            "to win",
-            "most ",
-            "first to",
-            "race to",
-            "highest ",
-            "interval ",
-        )
-    ):
-        return MARKET_OTHER, selection, None, line_str, f"kambi-{offer.get('id')}"
+    if crit.get("raceToValue") is not None or re.search(r"\b(race to|first to)\b", crit_l):
+        return MARKET_OTHER, selection, period, line_str, f"kambi-{offer.get('id')}"
 
-    # Player Props NBA (2-way Over/Under i milestones N+ OVER)
     if crit_en in _NBA_PLAYER_PROPS:
         player = str(outcome.get("participant") or "").strip()
         if player and selection in (N.SEL_OVER, N.SEL_UNDER):
             return N.MARKET_PLAYER_PROP, f"{player}|{selection}", period, line_str, _NBA_PLAYER_PROPS[crit_en]
+
+    if re.search(
+        r"\b(and|to win|quarter|minutes?|period|extra time|overtime only|both halves|each half|either half|winning margin|exact|highest|most)\b|\d+:\d+|\d+\s*-\s*\d+",
+        crit_l,
+    ):
+        return MARKET_OTHER, selection, None, line_str, f"kambi-{offer.get('id')}"
 
     m_mile = _PAF_MILESTONE_RE.match(crit_l) if (sport == "basketball" and selection == N.SEL_YES and line_dec is not None) else None
     if m_mile and float(line_dec) >= 1.0:
@@ -290,119 +279,71 @@ def _classify_kambi_offer(
             if crit_l == "to give an assist":
                 return N.MARKET_PLAYER_PROP, f"{player}|{N.SEL_OVER}", "ft", "0.5", "assists"
 
-    # 1X2 / Moneyline / Draw No Bet
-    if bo_type_id == 2:
-        if sport in ("football", "soccer") and crit_en == "Full Time":
-            return N.MARKET_1X2, selection, "ft", None, None
-        if sport in ("football", "soccer") and crit_en == "Half Time":
-            return N.MARKET_1X2, selection, "1h", None, None
-        if sport in ("football", "soccer") and crit_en == "2nd Half":
-            return N.MARKET_1X2, selection, "2h", None, None
-        if len(offer.get("outcomes") or []) == 2 and selection in (N.SEL_HOME, N.SEL_AWAY):
-            if crit_l == "moneyline - including overtime":
-                return N.MARKET_MONEYLINE, selection, "ft", None, "incl_ot"
-            if crit_l in ("match odds", "moneyline"):
-                return N.MARKET_MONEYLINE, selection, "ft", None, None
-            if sport == "tennis" and crit_l in ("set 1", "1st set", "set 2", "2nd set"):
-                return N.MARKET_MONEYLINE, selection, period, None, None
-        if crit_l in ("draw no bet", "draw no bet - 1st half", "draw no bet - 2nd half") and selection in (N.SEL_HOME, N.SEL_AWAY):
-            return N.MARKET_MONEYLINE, selection, period, None, "dnb"
+    if bo_type_id == 10 and selection in ("ODD", "EVEN"):
+        if crit_l == "total points odd/even - including overtime" and sport == "basketball":
+            return N.MARKET_ODD_EVEN, selection, period, None, "points"
+        if crit_l in ("total goals odd/even", "total goals - odd/even") and sport in ("football", "soccer"):
+            return N.MARKET_ODD_EVEN, selection, period, None, "goals"
+    if bo_type_id == 2 and period in ("1h", "2h") and crit_l.startswith("draw no bet - "):
+        return N.MARKET_MONEYLINE, selection, period, None, "dnb"
 
     # Doble Oportunitat (futbol)
     if bo_type_id == 12 and sport in ("football", "soccer") and selection in ("HOME_OR_DRAW", "HOME_OR_AWAY", "DRAW_OR_AWAY") and period in ("ft", "1h", "2h"):
         return N.MARKET_DOUBLE_CHANCE, selection, period, None, None
 
-    # Par / Impar
-    if bo_type_id == 10 and selection in ("ODD", "EVEN"):
-        if "total points odd/even" in crit_l and ("including overtime" in crit_l or period in ("1h", "2h")):
-            return N.MARKET_ODD_EVEN, selection, period, None, "points"
-        if "total goals odd/even" in crit_l:
-            return N.MARKET_ODD_EVEN, selection, period, None, "goals"
-
-    # Totals (Over/Under)
-    if bo_type_id in (6, 21, 127) and selection in (N.SEL_OVER, N.SEL_UNDER) and line_str:
-        # Team totals (by <team> o Total Cards - <team> / <team> Assists - Including Overtime)
-        if participants and len(participants) >= 2 and crit_l.endswith("assists - including overtime") and crit_l != "total match assists - including overtime":
-            team_part = crit_l.replace("assists - including overtime", "").strip(" -")
-            c_t = N.clean_team_name(team_part)
-            c_h = N.clean_team_name(participants[0])
-            c_a = N.clean_team_name(participants[1])
-            if c_t and N.teams_similar(c_t, c_h, sport, 80.0) and not N.teams_similar(c_t, c_a, sport, 80.0):
-                return N.MARKET_OVER_UNDER, selection, "ft", line_str, "assists_home"
-            if c_t and N.teams_similar(c_t, c_a, sport, 80.0) and not N.teams_similar(c_t, c_h, sport, 80.0):
-                return N.MARKET_OVER_UNDER, selection, "ft", line_str, "assists_away"
-
-        for prefix, base_v in (
-            ("total goals by ", "goals"),
-            ("total corners by ", "corners"),
-            ("total cards - ", "cards"),
-            ("total cards by ", "cards"),
-            ("total shots on target by ", "shots_on_target"),
-            ("total shots by ", "shots"),
-            ("total fouls conceded by ", "fouls"),
-            ("total offsides by ", "offsides"),
-            ("total points by ", "points"),
+    if bo_type_id == 2:
+        if crit_l in ("full time", "half time", "2nd half", "second half") and sport in ("football", "soccer"):
+            return N.MARKET_1X2, selection, period, None, None
+        if crit_l == "draw no bet":
+            return N.MARKET_MONEYLINE, selection, "ft", None, "dnb"
+        outcomes = offer.get("outcomes") or []
+        is_two_way = (not outcomes) or (
+            len(outcomes) == 2 and all(o.get("type") != "OT_CROSS" for o in outcomes)
+        )
+        if is_two_way and selection in (N.SEL_HOME, N.SEL_AWAY) and (
+            crit_l in ("moneyline - including overtime", "match odds")
+            or (
+                sport != "football"
+                and re.fullmatch(
+                    r"(?:match winner|winner|(?:1st|2nd|3rd|4th|5th) set(?: - winner)?|(?:1st|2nd|first|second) half(?: -? ?(?:winner|moneyline))?)",
+                    crit_l,
+                )
+            )
         ):
-            if crit_l.startswith(prefix) and period in ("ft", "1h", "2h") and participants and len(participants) >= 2:
-                team_part = re.sub(r"\s*-\s*(?:1st|first|2nd|second)\s+half$", "", crit_l[len(prefix):].split(" - including", 1)[0].strip()).strip()
-                c_t = N.clean_team_name(team_part)
-                c_h = N.clean_team_name(participants[0])
-                c_a = N.clean_team_name(participants[1])
-                if c_t and N.teams_similar(c_t, c_h, sport, 80.0) and not N.teams_similar(c_t, c_a, sport, 80.0):
-                    return N.MARKET_OVER_UNDER, selection, period, line_str, f"{base_v}_home"
-                if c_t and N.teams_similar(c_t, c_a, sport, 80.0) and not N.teams_similar(c_t, c_h, sport, 80.0):
-                    return N.MARKET_OVER_UNDER, selection, period, line_str, f"{base_v}_away"
+            variant = "incl_ot" if "including overtime" in crit_l else None
+            return N.MARKET_MONEYLINE, selection, period, None, variant
 
-        if crit_l in ("total goals", "total goals - 1st half", "total goals - 2nd half", "asian total", "asian total - 1st half", "asian total - 2nd half"):
-            return N.MARKET_OVER_UNDER, selection, period, line_str, "goals"
-        if crit_l in ("total corners", "total corners - 1st half", "total corners - 2nd half"):
-            return N.MARKET_OVER_UNDER, selection, period, line_str, "corners"
-        if crit_l in ("total cards", "total cards - 1st half", "total cards - 2nd half"):
-            return N.MARKET_OVER_UNDER, selection, period, line_str, "cards"
-        if crit_l in ("total shots on target", "total shots on target - 1st half", "total shots on target - 2nd half"):
-            return N.MARKET_OVER_UNDER, selection, period, line_str, "shots_on_target"
-        if crit_l in ("total shots", "total shots - 1st half", "total shots - 2nd half"):
-            return N.MARKET_OVER_UNDER, selection, period, line_str, "shots"
-        if crit_l in ("total fouls conceded", "total fouls conceded - 1st half"):
-            return N.MARKET_OVER_UNDER, selection, period, line_str, "fouls"
-        if crit_l in ("total offsides", "total offsides - 1st half"):
-            return N.MARKET_OVER_UNDER, selection, period, line_str, "offsides"
-        if crit_l == "total match assists - including overtime":
-            return N.MARKET_OVER_UNDER, selection, "ft", line_str, "assists"
-        if crit_l in ("total points - including overtime", "total points - 1st half", "total points - 2nd half"):
-            return N.MARKET_OVER_UNDER, selection, period, line_str, "points"
-        if crit_l in ("total games", "total games - 1st set", "total games - set 1", "total games - 2nd set", "total games - set 2"):
-            return N.MARKET_OVER_UNDER, selection, period, line_str, "games"
-        if crit_en == "Total Sets":
-            return N.MARKET_OVER_UNDER, selection, period, line_str, "sets"
+    if bo_type_id in (6, 127) and selection in (N.SEL_OVER, N.SEL_UNDER) and line_str:
+        total = re.search(r"\btotal (shots on target|goals|corners|cards|shots|points|games|sets)\b", crit_l)
+        if total:
+            metric = total[1].replace(" ", "_")
+            label = N.normalize_team_name(crit_en)
+            participant = N.normalize_team_name(outcome.get("participant") or "")
+            team_sides = [
+                side for team, side in zip(participants or (), ("home", "away"))
+                if (name := N.normalize_team_name(team))
+                and (name == participant or f" {name} " in f" {label} ")
+            ]
+            team_total = " by " in crit_l or "team total" in crit_l or len(team_sides) > 0
+            if len(team_sides) == 1:
+                metric = f"{metric}_{team_sides[0]}"
+            if not team_total or len(team_sides) == 1:
+                if sport == "basketball" and period == "ft" and "including overtime" not in crit_l:
+                    metric += "_regulation" if "excluding overtime" in crit_l else "_paf"
+                return N.MARKET_OVER_UNDER, selection, period, line_str, metric
 
-    # Handicaps (2-way i Asian bo_type 7) — normalitzats sempre a perspectiva HOME
-    if bo_type_id in (1, 7) and line_str:
-        resolved_sel: Optional[str] = selection if selection in (N.SEL_HOME, N.SEL_AWAY) else None
-        if resolved_sel is None and bo_type_id == 7 and participants and len(participants) >= 2:
-            team_lbl = str(outcome.get("participant") or outcome.get("label") or "").strip()
-            c_t = N.clean_team_name(team_lbl)
-            c_h = N.clean_team_name(participants[0])
-            c_a = N.clean_team_name(participants[1])
-            if c_t and N.teams_similar(c_t, c_h, sport, 80.0) and not N.teams_similar(c_t, c_a, sport, 80.0):
-                resolved_sel = N.SEL_HOME
-            elif c_t and N.teams_similar(c_t, c_a, sport, 80.0) and not N.teams_similar(c_t, c_h, sport, 80.0):
-                resolved_sel = N.SEL_AWAY
-        if resolved_sel in (N.SEL_HOME, N.SEL_AWAY):
-            h_line = N.canonical_line(line_dec, negate=(resolved_sel == N.SEL_AWAY)) or line_str
-            if "3-way" not in crit_l and ("asian handicap" in crit_l or (sport in ("football", "soccer") and crit_l in ("handicap", "handicap - 1st half", "handicap - 2nd half"))):
-                return N.MARKET_HANDICAP, resolved_sel, period, h_line, "goals"
-            if ("point spread" in crit_l or (sport == "basketball" and crit_l in ("handicap", "handicap - 1st half", "handicap - 2nd half"))) and (
-                "including overtime" in crit_l or period in ("1h", "2h")
-            ):
-                return N.MARKET_HANDICAP, resolved_sel, period, h_line, "points"
-            if crit_en == "Set Handicap":
-                return N.MARKET_HANDICAP, resolved_sel, period, h_line, "sets"
-            if crit_en == "Game Handicap":
-                return N.MARKET_HANDICAP, resolved_sel, period, h_line, "games"
+    if bo_type_id == 1 and selection in (N.SEL_HOME, N.SEL_AWAY) and line_str:
+        line_str = N.home_handicap_line(selection, line_str)
+        if "asian handicap" in crit_l and "3-way" not in crit_l:
+            return N.MARKET_HANDICAP, selection, period, line_str, "asian_corners" if "corner" in crit_l else "asian_goals"
+        if "point spread" in crit_l and (period != "ft" or "including overtime" in crit_l):
+            return N.MARKET_HANDICAP, selection, period, line_str, "points"
+        if "set handicap" in crit_l:
+            return N.MARKET_HANDICAP, selection, period, line_str, "sets"
+        if "game handicap" in crit_l:
+            return N.MARKET_HANDICAP, selection, period, line_str, "games"
 
-    # BTTS
-    if crit_l in ("both teams to score", "both teams to score - 1st half", "both teams to score - 2nd half") and selection in (N.SEL_YES, N.SEL_NO):
+    if "both teams to score" in crit_l and selection in (N.SEL_YES, N.SEL_NO):
         return N.MARKET_BTTS, selection, period, None, None
 
     # Fallback lossless
@@ -521,6 +462,10 @@ class PafScraper(BaseScraper):
         return self._http_transport
 
     def _http_json(self, path: str, params: Optional[Dict[str, Any]] = None) -> Tuple[Dict[str, Any], str]:
+        if self._denied:
+            raise BlockedError("Paf: consultes aturades per denegació prèvia")
+        if self._retry_at is not None and self._clock() < self._retry_at:
+            raise RateLimitedError("Paf: espera de Retry-After en curs")
         resp = self._get_http().get(path, params=params)
         self._last_bytes_transferred += resp.bytes_transferred or len(resp.body.encode("utf-8"))
         if resp.access_denied or resp.status in (401, 403, 405, 451):
@@ -541,6 +486,57 @@ class PafScraper(BaseScraper):
         raw_ref = hashlib.sha256(resp.body.encode("utf-8")).hexdigest()
         return payload, raw_ref
 
+    def fetch_event(
+        self, event_id: str, *, market_id: Optional[str] = None,
+        sport: Optional[str] = None, phase: Phase = Phase.PREMATCH,
+    ) -> Optional[list[OddsRecord]]:
+        def check() -> list[OddsRecord]:
+            if self._denied or (self._retry_at and self._clock() < self._retry_at):
+                raise ScraperError("Paf: accés suspès")
+            if self._transport is not None:
+                resource = "live_detail" if phase == Phase.LIVE else "prematch_detail"
+                response = self._transport(PafRequest(resource, event_id))
+            else:
+                if not event_id.isascii() or not event_id.isdecimal():
+                    raise ParseError("Paf: identificador d'esdeveniment invàlid")
+                transport = KambiPafHttpTransport(timeout=10.0)
+                try:
+                    response = transport.get(f"/betoffer/event/{event_id}.json", params=_DETAIL_PARAMS)
+                finally:
+                    transport.close()
+            captured_at = self._clock()
+            if response.access_denied or response.status in (401, 403, 405, 451):
+                self._denied = True
+                raise BlockedError(f"Paf: HTTP {response.status} al detall")
+            if response.status == 429:
+                exc = RateLimitedError("Paf: HTTP 429 al detall")
+                exc.retry_after = response.retry_after_seconds
+                raise exc
+            if response.status in (404, 410):
+                return []
+            if response.status != 200:
+                raise ScraperError(f"Paf: HTTP {response.status} al detall")
+
+            payload = _object(json.loads(response.body), "detail")
+            if payload.get("error") is not None:
+                raise ParseError("Paf: error al detall")
+            events = _items(payload.get("events"), "detail.events")
+            if not events and payload.get("betoffers", payload.get("betOffers", [])) == []:
+                return []
+            event, offers = self._detail(payload, event_id)
+            event_state = str(event.get("state") or "")
+            if event_state in ("FINISHED", "CANCELLED", "CANCELED", "ENDED"):
+                return []
+            phase_actual = Phase.LIVE if (
+                event_state == "STARTED" or event.get("openForLiveBetting")
+            ) else (Phase.PREMATCH if event_state == "NOT_STARTED" else phase)
+            raw_ref = hashlib.sha256(response.body.encode("utf-8")).hexdigest()
+            if market_id is not None:
+                offers = [offer for offer in offers if _identifier(_object(offer, "betoffer").get("id"), "betoffer.id") == market_id]
+            return list(self._records(event, offers, phase_actual, captured_at, raw_ref))
+
+        return self._run_event_check(check)
+
     def _fetch_kambi_live(self) -> List[OddsRecord]:
         opts = self.scraper_config.options
         include_live = bool(opts.get("include_live", True))
@@ -548,6 +544,7 @@ class PafScraper(BaseScraper):
         max_details = int(opts.get("max_event_details", 40))
         workers = max(1, int(opts.get("workers", 8)))
 
+        self._get_http()  # Inicialitza el transport abans dels workers de llistats.
         root_payload, _ = self._http_json("/group.json", params={"lang": "es_ES", "market": "ES"})
         top_groups = (root_payload.get("group") or {}).get("groups") or []
         sport_tks = [
@@ -559,19 +556,32 @@ class PafScraper(BaseScraper):
             allowed = {str(s) for s in opts["sports"]}
             sport_tks = [s for s in sport_tks if s in allowed]
 
-        merged_events: Dict[str, Tuple[Dict[str, Any], List[Dict[str, Any]], Phase, str]] = {}
+        merged_events: Dict[str, Tuple[Dict[str, Any], Phase]] = {}
+        offers_by_event: Dict[str, Dict[str, Tuple[dict, datetime, str]]] = {}
 
-        def _fetch_listview(tk: str) -> Tuple[Dict[str, Any], str]:
-            return self._http_json(
+        def register(event, offers, phase, captured_at, raw_ref):
+            eid = str(event["id"])
+            previous, previous_phase = merged_events.get(eid, ({}, phase))
+            merged_events[eid] = (previous | event, Phase.LIVE if previous_phase == Phase.LIVE else phase)
+            by_id = offers_by_event.setdefault(eid, {})
+            for offer in offers:
+                offer_id = str(offer.get("id") or "")
+                prior = by_id.get(offer_id)
+                if prior is None or prior[1] <= captured_at:
+                    by_id[offer_id] = (offer, captured_at, raw_ref)
+
+        def _fetch_listview(tk: str) -> Tuple[Dict[str, Any], str, datetime]:
+            payload, raw_ref = self._http_json(
                 f"/listView/{tk}/all/all/all/matches.json",
                 params={"lang": "es_ES", "market": "ES", "useCombined": "true"},
             )
+            return payload, raw_ref, self._clock()
 
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futs = {pool.submit(_fetch_listview, tk): tk for tk in sport_tks}
             for fut in as_completed(futs):
                 try:
-                    payload, raw_ref = fut.result()
+                    payload, raw_ref, captured_at = fut.result()
                 except BlockedError:
                     raise
                 except Exception as exc:
@@ -586,155 +596,61 @@ class PafScraper(BaseScraper):
                     if phase is Phase.LIVE and not include_live:
                         continue
                     bos = list(ev_obj.get("betOffers") or [])
-                    if eid not in merged_events:
-                        merged_events[eid] = (ev, bos, phase, raw_ref)
-                    else:
-                        prev_ev, prev_bos, prev_phase, prev_ref = merged_events[eid]
-                        seen_bo = {b.get("id") for b in prev_bos}
-                        for b in bos:
-                            if b.get("id") not in seen_bo:
-                                prev_bos.append(b)
-                        merged_events[eid] = (prev_ev | ev, prev_bos, Phase.LIVE if (phase is Phase.LIVE or prev_phase is Phase.LIVE) else Phase.PREMATCH, prev_ref)
+                    register(ev, bos, phase, captured_at, raw_ref)
 
         if include_live:
             try:
-                allowed_live = {str(s).lower() for s in opts["sports"]} if opts.get("sports") else None
                 live_payload, live_ref = self._http_json(
                     "/event/live/open.json", params={"lang": "es_ES", "market": "ES"}
                 )
+                captured_at = self._clock()
                 for ev_obj in live_payload.get("liveEvents") or []:
                     ev = ev_obj.get("event") or {}
                     eid = str(ev.get("id") or "")
                     if not eid:
                         continue
-                    sp_ev = str(ev.get("sport") or "").lower()
-                    if not sp_ev and ev.get("path"):
-                        sp_ev = str((ev["path"][0] or {}).get("termKey") or "").lower()
-                    if allowed_live is not None and sp_ev not in allowed_live:
-                        continue
                     main_bo = [ev_obj["mainBetOffer"]] if ev_obj.get("mainBetOffer") else []
-                    if eid not in merged_events:
-                        merged_events[eid] = (ev, main_bo, Phase.LIVE, live_ref)
-                    else:
-                        prev_ev, prev_bos, _, prev_ref = merged_events[eid]
-                        merged_events[eid] = (prev_ev | ev, prev_bos, Phase.LIVE, prev_ref)
+                    register(ev, main_bo, Phase.LIVE, captured_at, live_ref)
             except BlockedError:
                 raise
             except Exception as exc:
                 logger.debug("Paf live/open error: %s", exc)
 
         if fetch_details and merged_events:
-            by_sport_det: Dict[str, List[Tuple[int, int, str, str]]] = {}
-            for eid, (ev_d, _, ph_d, _) in merged_events.items():
-                sp_d = str(ev_d.get("sport") or "").lower()
-                if not sp_d and ev_d.get("path"):
-                    sp_d = str((ev_d["path"][0] or {}).get("termKey") or "").lower()
-                grp_l = str(ev_d.get("group") or "").lower()
-                is_top = 0 if any(x in grp_l for x in ("nba", "euroleague", "euroliga", "premier", "la liga", "laliga", "serie a", "bundesliga", "champions", "atp", "wta")) else 1
-                pr = 0 if ph_d is Phase.PREMATCH else 1
-                st_str = str(ev_d.get("start") or "9999")
-                by_sport_det.setdefault(sp_d or "other", []).append((pr, is_top, st_str, eid))
-            for lst in by_sport_det.values():
-                lst.sort()
-
-            # Round-robin equilibrat per esport perquè NBA props i tennis no quedin fora
-            queues = [by_sport_det[k] for k in sorted(by_sport_det.keys())]
-            target_eids: List[str] = []
-            q_idx = 0
-            while any(queues):
-                q_next = []
-                for lst in queues:
-                    if q_idx < len(lst):
-                        target_eids.append(lst[q_idx][3])
-                        if q_idx + 1 < len(lst):
-                            q_next.append(lst)
-                if not q_next:
-                    break
-                queues = q_next
-                q_idx += 1
-                if max_details > 0 and len(target_eids) >= max_details:
-                    break
+            target_eids = sorted(
+                merged_events,
+                key=lambda eid: (
+                    merged_events[eid][1] != Phase.PREMATCH,
+                    _timestamp(merged_events[eid][0].get("start")) or self._clock() + timedelta(days=365),
+                ),
+            )
             if max_details > 0:
                 target_eids = target_eids[:max_details]
 
-            def _fetch_detail(eid: str) -> Tuple[str, Dict[str, Any], str]:
-                d_payload, d_ref = self._http_json(
-                    f"/betoffer/event/{eid}.json",
-                    params={"lang": "es_ES", "market": "ES", "client_id": 2, "channel_id": 1, "includeParticipants": "true"},
-                )
-                return eid, d_payload, d_ref
+            def _fetch_detail(eid: str) -> Tuple[str, Dict[str, Any], str, datetime]:
+                d_payload, d_ref = self._http_json(f"/betoffer/event/{eid}.json", params=_DETAIL_PARAMS)
+                return eid, d_payload, d_ref, self._clock()
 
             with ThreadPoolExecutor(max_workers=min(workers, 6)) as pool:
                 dfuts = {pool.submit(_fetch_detail, eid): eid for eid in target_eids}
                 for fut in as_completed(dfuts):
                     try:
-                        eid, d_payload, d_ref = fut.result()
-                        ev_list = d_payload.get("events") or []
-                        ev_det = ev_list[0] if ev_list else merged_events[eid][0]
-                        bos_det = d_payload.get("betOffers") or d_payload.get("betoffers") or []
+                        eid, d_payload, d_ref, captured_at = fut.result()
+                        ev_det, bos_det = self._detail(d_payload, eid)
                         if bos_det:
-                            prev_ev, _, prev_phase, _ = merged_events[eid]
-                            merged_events[eid] = (prev_ev | ev_det, bos_det, prev_phase, d_ref)
+                            _, prev_phase = merged_events[eid]
+                            offers_by_event[eid].clear()
+                            register(ev_det, bos_det, prev_phase, captured_at, d_ref)
                     except BlockedError:
                         raise
                     except Exception as exc:
                         logger.debug("Paf detall %s error: %s", dfuts[fut], exc)
 
-        captured_at = self._clock()
-        skip_other = bool(opts.get("skip_other", False))
         records: List[OddsRecord] = []
-        for eid, (ev, bos, phase, raw_ref) in merged_events.items():
-            for rec in self._records(ev, bos, phase, captured_at, raw_ref, use_kambi_classifier=True):
-                if skip_other and rec.market_type == MARKET_OTHER:
-                    continue
-                records.append(rec)
+        for eid, (ev, phase) in merged_events.items():
+            for offer, captured_at, raw_ref in offers_by_event[eid].values():
+                records.extend(self._records(ev, [offer], phase, captured_at, raw_ref))
         return records
-
-    def fetch_event(
-        self,
-        event_id: str,
-        *,
-        market_id: Optional[str] = None,
-        sport: Optional[str] = None,
-        phase: Phase = Phase.PREMATCH,
-    ) -> Optional[List[OddsRecord]]:
-        """Re-consulta quirúrgica d'un sol partit a Kambi (`pafes`) amb client aïllat."""
-        if not event_id or self._denied:
-            return None
-        path = f"/betoffer/event/{event_id}.json"
-        params = {"lang": "es_ES", "market": "ES", "client_id": 2, "channel_id": 1, "includeParticipants": "true"}
-        try:
-            with new_httpx_client(headers=_PAF_HEADERS, timeout=10.0) as client:
-                res = fetch_httpx(client, "GET", f"{_PAF_BASE}{path}", params=params)
-        except Exception as exc:
-            logger.debug("Paf fetch_event %s error: %s", event_id, exc)
-            return None
-        if res.status in (404, 410):
-            return []
-        if res.error is not None or (res.status and res.status != 200):
-            return None
-        try:
-            payload = json.loads(res.text)
-        except Exception:
-            return None
-        ev_list = payload.get("events") or []
-        bos = payload.get("betOffers") or payload.get("betoffers") or []
-        if not ev_list:
-            return []
-        ev = ev_list[0]
-        resolved_phase = (
-            Phase.LIVE
-            if ev.get("state") == "STARTED" or ev.get("openForLiveBetting")
-            else (Phase.PREMATCH if phase is Phase.PREMATCH else phase)
-        )
-        raw_ref = hashlib.sha256(res.text.encode("utf-8")).hexdigest()
-        skip_other = bool(self.scraper_config.options.get("skip_other", False))
-        out: List[OddsRecord] = []
-        for rec in self._records(ev, bos, resolved_phase, self._clock(), raw_ref, use_kambi_classifier=True):
-            if skip_other and rec.market_type == MARKET_OTHER:
-                continue
-            out.append(rec)
-        return out
 
     # ------------------------------------------------------------------ mode contracte injectable (tests)
 

@@ -38,7 +38,22 @@ class StorageConfig:
     db_path: str = "data/surebetmonitor.db"
     retention_days_odds: int = 30
     retention_days_runs: int = 90
+    retention_days_raw: int = 7
     keep_raw_payloads: bool = True
+    max_raw_payload_bytes: int = 2 * 1024 * 1024
+    max_raw_payload_store_bytes: int = 25 * 1024 * 1024
+    max_raw_payload_count: int = 256
+
+
+def configure_raw_persistence(
+    storage: StorageConfig, *, save_snapshots: bool, save_raw_payloads: bool
+) -> bool:
+    """Habilita captura raw només quan l'execució demana persistència explícita."""
+    if save_raw_payloads:
+        storage.keep_raw_payloads = True
+    elif not save_snapshots:
+        storage.keep_raw_payloads = False
+    return storage.keep_raw_payloads
 
 
 @dataclass
@@ -145,7 +160,11 @@ def load_config(path: str | os.PathLike | None = None) -> AppConfig:
         db_path=str(worktree_path(storage.get("db_path", "data/surebetmonitor.db"))),
         retention_days_odds=int(storage.get("retention_days_odds", 30)),
         retention_days_runs=int(storage.get("retention_days_runs", 90)),
+        retention_days_raw=int(storage.get("retention_days_raw", 7)),
         keep_raw_payloads=bool(storage.get("keep_raw_payloads", True)),
+        max_raw_payload_bytes=max(1, int(storage.get("max_raw_payload_bytes", 2 * 1024 * 1024))),
+        max_raw_payload_store_bytes=max(1, int(storage.get("max_raw_payload_store_bytes", 25 * 1024 * 1024))),
+        max_raw_payload_count=max(1, int(storage.get("max_raw_payload_count", 256))),
     )
     logging = raw.get("logging", {})
     config.logging = LoggingConfig(

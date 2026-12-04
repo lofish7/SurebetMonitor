@@ -14,18 +14,26 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
+import tempfile
+import time
+from collections import Counter, defaultdict, deque
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import replace
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from pathlib import Path
+from threading import Lock
+from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
 from core import normalizer as N
 from core.backoff import run_with_retries
-from core.config import AppConfig, ScraperConfig
+from core.config import AppConfig, ScraperConfig, worktree_path
 from core.errors import BlockedError, NetworkError, ParseError, RateLimitedError
 from core.http_client import fetch_text_curl
-from core.schemas import OddsRecord, OddsStatus, Phase
 from core.supercuota_parser import parse_supercuota_event_and_sport, parse_supercuota_market
+from core.schemas import OddsRecord, OddsStatus, Phase, utcnow
 from scrapers.base import BaseScraper
 
 logger = logging.getLogger(__name__)
@@ -77,12 +85,117 @@ _NBA_PLAYER_PROP_BETS: Dict[int, str] = {
     9177: "stocks",
 }
 
-_SOCCER_COUNT_PLAYER_PROPS: Dict[int, str] = {
-    1577: "fouls_committed",
-    1578: "fouls_won",
-    1677: "shots",
-    1678: "shots_on_target",
+
+# Resultat, període, variant. Els IDs sense captura es contrasten amb l'etiqueta.
+_WINAMAX_MARKETS = {
+    1: (N.MARKET_1X2, "ft", None), 60: (N.MARKET_1X2, "1h", None),
+    11: (N.MARKET_MONEYLINE, "ft", "dnb"),
+    219: (N.MARKET_MONEYLINE, "ft", None), 186: (N.MARKET_MONEYLINE, "ft", None),
+    202: (N.MARKET_MONEYLINE, "set_1", None), 203: (N.MARKET_MONEYLINE, "set_2", None),
+    204: (N.MARKET_MONEYLINE, "set_3", None),
+    18: (N.MARKET_OVER_UNDER, "ft", "goals"), 19: (N.MARKET_OVER_UNDER, "ft", "goals_home"),
+    20: (N.MARKET_OVER_UNDER, "ft", "goals_away"), 68: (N.MARKET_OVER_UNDER, "1h", "goals"),
+    69: (N.MARKET_OVER_UNDER, "1h", "goals_home"), 70: (N.MARKET_OVER_UNDER, "1h", "goals_away"),
+    90: (N.MARKET_OVER_UNDER, "2h", "goals"), 91: (N.MARKET_OVER_UNDER, "2h", "goals_home"),
+    92: (N.MARKET_OVER_UNDER, "2h", "goals_away"),
+    29: (N.MARKET_BTTS, "ft", None), 75: (N.MARKET_BTTS, "1h", None),
+    95: (N.MARKET_BTTS, "2h", None),
+    166: (N.MARKET_OVER_UNDER, "ft", "corners"), 177: (N.MARKET_OVER_UNDER, "1h", "corners"),
+    139: (N.MARKET_OVER_UNDER, "ft", "cards"), 152: (N.MARKET_OVER_UNDER, "1h", "cards"),
+    225: (N.MARKET_OVER_UNDER, "ft", "points"), 227: (N.MARKET_OVER_UNDER, "ft", "points_home"),
+    228: (N.MARKET_OVER_UNDER, "ft", "points_away"),
+    189: (N.MARKET_OVER_UNDER, "ft", "games"), 314: (N.MARKET_OVER_UNDER, "ft", "sets"),
+    16: (N.MARKET_HANDICAP, "ft", "asian_goals"), 7016: (N.MARKET_HANDICAP, "ft", "asian_goals"),
+    223: (N.MARKET_HANDICAP, "ft", "points"), 66: (N.MARKET_HANDICAP, "1h", "asian_goals"),
+    187: (N.MARKET_HANDICAP, "ft", "games"), 188: (N.MARKET_HANDICAP, "ft", "sets"),
 }
+_CAPTURED_MARKET_IDS = {1, 60, 11, 18, 19, 20, 68, 69, 70, 29, 75, 166, 177, 139, 152, 7016, 66}
+_ACTIVE_AVAILABILITY = {"active", "open", "available", "opened", "disponible", "activa", "activo"}
+_SUSPENDED_AVAILABILITY = {"suspended", "suspendida", "suspendido", "closed", "inactive", "unavailable", "bloqueado", "bloqueada"}
+_REMOVED_AVAILABILITY = {"removed", "withdrawn", "withdrawal", "retired", "retiree", "deleted", "retirada", "retirado", "eliminada", "eliminado"}
+
+_RAW_MATCH_FIELDS = (
+    "matchId", "sportId", "status", "period", "live", "reallyLive", "matchStart",
+    "categoryId", "tournamentId", "competitor1Name", "competitor2Name", "mainBetId",
+    "bets", "title",
+)
+_RAW_BET_FIELDS = (
+    "betId", "marketId", "betTypeName", "betTitle", "betName", "specialBetValue",
+    "outcomes", "available", "status",
+)
+_RAW_OUTCOME_FIELDS = ("id", "label", "code", "available", "status")
+_SENSITIVE_RAW_TEXT = re.compile(
+    r"(?i)\b(?:bearer\s+[A-Za-z0-9._~+/-]+=*|(?:api[_-]?key|access[_-]?token|refresh[_-]?token|"
+    r"auth(?:orization)?|session(?:[_-]?id)?|cookie|password|credential)\s*[:=])|"
+    r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"
+)
+
+
+def _raw_market_projection(state: Dict[str, Any]) -> Dict[str, Any]:
+    """Reté només camps públics necessaris per reproduir la normalització.
+
+    La projecció evita persistir blocs opacs de sessió, capçaleres, dades de
+    compte o camps aliens als mercats que puguin aparèixer a PRELOADED_STATE.
+    """
+    def pick_map(source: Any, fields: Tuple[str, ...]) -> Dict[str, Dict[str, Any]]:
+        if not isinstance(source, dict):
+            return {}
+        result: Dict[str, Dict[str, Any]] = {}
+        for key, value in source.items():
+            key_text = str(key)
+            if not key_text.isascii() or not key_text.isdecimal() or len(key_text) > 24:
+                continue
+            if not isinstance(value, dict):
+                continue
+            picked: Dict[str, Any] = {}
+            for field in fields:
+                item = value.get(field)
+                if isinstance(item, list):
+                    if field in ("bets", "outcomes"):
+                        picked[field] = [
+                            entry for entry in item
+                            if (
+                                (isinstance(entry, int) and not isinstance(entry, bool)
+                                 and len(str(entry)) <= 24)
+                                or (isinstance(entry, str) and entry.isascii()
+                                    and entry.isdecimal() and len(entry) <= 24)
+                            )
+                        ]
+                    continue
+                if item is None or isinstance(item, (bool, int, float)):
+                    if field in value and isinstance(item, (bool, int, float)):
+                        picked[field] = item
+                    continue
+                if isinstance(item, str) and len(item) <= 256 and not _SENSITIVE_RAW_TEXT.search(item):
+                    picked[field] = item
+            result[key_text] = picked
+        return result
+
+    odds = state.get("odds")
+    safe_odds: Dict[str, Any] = {}
+    if isinstance(odds, dict):
+        for key, value in odds.items():
+            key_text = str(key)
+            if not key_text.isascii() or not key_text.isdecimal() or len(key_text) > 24:
+                continue
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                safe_odds[key_text] = value
+            elif isinstance(value, str) and len(value) <= 32:
+                try:
+                    float(value)
+                except ValueError:
+                    continue
+                safe_odds[key_text] = value
+
+    return {
+        "matches": pick_map(state.get("matches"), _RAW_MATCH_FIELDS),
+        "bets": pick_map(state.get("bets"), _RAW_BET_FIELDS),
+        "outcomes": pick_map(state.get("outcomes"), _RAW_OUTCOME_FIELDS),
+        "odds": safe_odds,
+        "sports": pick_map(state.get("sports"), ("sportName", "name")),
+        "categories": pick_map(state.get("categories"), ("categoryName", "name")),
+        "tournaments": pick_map(state.get("tournaments"), ("tournamentName", "name")),
+    }
 
 
 def extract_preloaded_state(html: str) -> Dict[str, Any]:
@@ -150,41 +263,161 @@ def _period_from_label(label: str) -> Optional[str]:
         return "1h"
     if low.startswith(("2a mitad", "2a part", "segundo tiempo", "2nd half")):
         return "2h"
-    if low.startswith(("1er set", "primer set", "1st set")):
-        return "set_1"
+    sets = {
+        "1": r"1(?:a|o|er|st)?|primer(?:o)?",
+        "2": r"2(?:a|o|do|nd)?|segundo",
+        "3": r"3(?:a|o|er|rd)?|tercer(?:o)?",
+        "4": r"4(?:a|o|th)?|cuarto",
+        "5": r"5(?:a|o|th)?|quinto",
+    }
+    for number, ordinal in sets.items():
+        if re.search(rf"\b(?:(?:{ordinal}) set|set {number})\b", low):
+            return f"set_{number}"
     return None
+
+
+def _team_total_scope(label: str, match: Dict[str, Any]) -> Optional[str]:
+    """Separa totals d'equip dels totals de partit quan l'etiqueta ho permet."""
+    low = N._clean_label(label)
+    found = []
+    for side, field in (("home", "competitor1Name"), ("away", "competitor2Name")):
+        name = N._clean_label(str(match.get(field) or ""))
+        if name and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", low):
+            found.append(side)
+    return found[0] if len(found) == 1 else None
+
+
+def _availability_status(*objects: Dict[str, Any]) -> OddsStatus:
+    """Mapeja estats explícits sense tractar com a activa una selecció retirada."""
+    unavailable = False
+    uncertain = False
+    for obj in objects:
+        if not isinstance(obj, dict):
+            continue
+        available = obj.get("available")
+        if available is False or available == 0 or (
+            isinstance(available, str) and available.strip().lower() in {"false", "0", "no"}
+        ):
+            unavailable = True
+        status = obj.get("status")
+        if not isinstance(status, str) or not status.strip():
+            continue
+        clean = N._clean_label(status).replace("_", " ").replace("-", " ")
+        if clean in _REMOVED_AVAILABILITY:
+            return OddsStatus.REMOVED
+        if clean in _SUSPENDED_AVAILABILITY:
+            unavailable = True
+        elif clean not in _ACTIVE_AVAILABILITY:
+            uncertain = True
+    if unavailable:
+        return OddsStatus.SUSPENDED
+    if uncertain:
+        return OddsStatus.UNKNOWN
+    return OddsStatus.ACTIVE
+
+
+def _merge_latest_records(
+    records: List[OddsRecord],
+    indexes: Dict[
+        Tuple[str, str, str, str, Optional[str], Optional[str], Optional[str], bool, Optional[str]],
+        int,
+    ],
+    new_records: List[OddsRecord],
+) -> None:
+    """Deduplica quotes natives equivalents i conserva la captura més recent.
+
+    Els identificadors natius poden coincidir mentre canvien el període, la
+    línia o la variant. Aquestes dimensions i la regla de liquidació formen
+    part de la identitat normalitzada perquè cap merge amagui mercats diferents.
+    """
+    for record in new_records:
+        key = (
+            str(record.event_id), str(record.market_id), str(record.selection_id),
+            record.market_type, record.market_period, record.market_line,
+            record.market_variant, record.is_boosted, record.settlement_rule,
+        )
+        index = indexes.get(key)
+        if index is None:
+            indexes[key] = len(records)
+            records.append(record)
+        elif record.captured_at > records[index].captured_at:
+            records[index] = record
 
 
 def _line_from_special(special: Any) -> Optional[str]:
     """specialBetValue pot portar 'total=2.5' o 'handicap=-1.5' (o separats per '|')."""
-    if not special:
-        return None
-    for part in str(special).split("|"):
-        if "=" not in part:
-            continue
-        k, v = part.split("=", 1)
-        if k.strip().lower() in ("total", "handicap", "hcp", "line", "count", "goals"):
-            val = v.strip()
-            if re.fullmatch(r"-?\d+(?:\.\d+)?", val):
-                return val
-    if "=" in str(special):
-        value = str(special).split("=", 1)[1].strip()
-        return value if re.fullmatch(r"-?\d+(?:\.\d+)?", value) else None
+    for part in str(special or "").split("|"):
+        key, _, value = part.partition("=")
+        if key.strip().lower() in ("total", "handicap", "hcp", "line"):
+            return N.canonical_line(value)
     return None
+
+
+def _market_spec(market_id, sport, label, outcome_count):
+    spec = _WINAMAX_MARKETS.get(market_id)
+    if not spec:
+        return None
+    market_type, period, variant = spec
+    low = N._clean_label(label)
+    if market_id in (16, 7016, 66, 223, 187, 188) and outcome_count != 2:
+        return (N.MARKET_OTHER, period, None)
+    if market_id == 1 and sport != "soccer" and outcome_count == 2:
+        if sport == "basketball":
+            if "prorroga incluida" in low or "incluyendo prorroga" in low:
+                variant = "incl_ot"
+            elif "sin prorroga" in low or "tiempo reglamentario" in low:
+                variant = "regulation"
+            else:
+                variant = "winamax_overtime_unspecified"
+        else:
+            variant = None
+        return (N.MARKET_MONEYLINE, period, variant)
+    if market_id not in _CAPTURED_MARKET_IDS:
+        metric = (variant or "").split("_")[0]
+        if market_type == N.MARKET_HANDICAP and (
+            "handicap" not in low or (metric == "asian" and "asiatico" not in low)
+        ):
+            return (N.MARKET_OTHER, period, None)
+        if market_type == N.MARKET_OVER_UNDER and ("total" not in low or _market_variant(label) != metric):
+            return (N.MARKET_OTHER, period, None)
+        if market_type == N.MARKET_BTTS and "ambos equipos" not in low:
+            return (N.MARKET_OTHER, period, None)
+        if market_type == N.MARKET_MONEYLINE and (outcome_count != 2 or not re.search(r"ganador|resultado|victoria", low)):
+            return (N.MARKET_OTHER, period, None)
+        if period != "ft" and _period_from_label(label) != period:
+            return (N.MARKET_OTHER, period, None)
+    if sport == "basketball" and period == "ft":
+        if market_type == N.MARKET_MONEYLINE:
+            variant = "incl_ot" if "prorroga incluida" in low or "incluyendo prorroga" in low else None
+        elif variant and variant.startswith("points"):
+            if "sin prorroga" in low or "tiempo reglamentario" in low:
+                variant += "_regulation"
+            elif "prorroga incluida" not in low and "incluyendo prorroga" not in low:
+                variant += "_winamax"
+    return market_type, period, variant
 
 
 class WinamaxScraper(BaseScraper):
     key = "winamax"
     name = "Winamax Espanya"
-    version = "2.0"
+    version = "2.1"
 
     def __init__(self, app_config: AppConfig, scraper_config: ScraperConfig):
         super().__init__(app_config, scraper_config)
         self._last_bytes_transferred = 0
+        self._metrics_lock = Lock()
+        self.last_coverage_metrics: Dict[str, Any] = {}
+        self.raw_payloads: Dict[str, Tuple[str, datetime]] = {}
+        self._raw_payload_bytes = 0
+        self._raw_payload_lock = Lock()
+        self._max_raw_cycle_bytes = max(0, int(scraper_config.options.get("max_raw_cycle_bytes", 8 * 1024 * 1024)))
+        self._detail_queue_path = worktree_path(
+            scraper_config.options.get("detail_queue_path", "data/tmp/winamax_detail_queue.json")
+        )
 
     # ---------------------------------------------------------------- transport
 
-    def _fetch_html(self, url: str) -> str:
+    def _fetch_html(self, url: str, *, retry_rate_limited: bool = True) -> str:
         http_cfg = self.config.http
 
         def attempt() -> str:
@@ -193,7 +426,8 @@ class WinamaxScraper(BaseScraper):
                 timeout=http_cfg.curl_timeout_seconds,
                 extra_headers={"Accept-Language": "es-ES,es;q=0.9"},
             )
-            self._last_bytes_transferred += result.bytes_transferred or 0
+            with self._metrics_lock:
+                self._last_bytes_transferred += result.bytes_transferred or 0
             if result.error == "blocked":
                 raise BlockedError(f"Winamax ha denegat l'accés (bloqueig explícit) a {url}")
             if result.error == "rate_limited":
@@ -211,10 +445,156 @@ class WinamaxScraper(BaseScraper):
             max_attempts=http_cfg.max_attempts,
             base=http_cfg.backoff_base_seconds,
             max_backoff=http_cfg.backoff_max_seconds,
+            retry_rate_limited=retry_rate_limited,
             on_retry=lambda attempt, msg, wait: logger.warning(
                 "Winamax retry %d: %s (esperant %.1fs)", attempt, msg, wait
             ),
         )
+
+    def _capture_raw_state(
+        self, state: Dict[str, Any], fetched_at: Optional[datetime] = None
+    ) -> Optional[str]:
+        if not self.config.storage.keep_raw_payloads or self._max_raw_cycle_bytes <= 0:
+            return None
+        safe = json.dumps(
+            _raw_market_projection(state), ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+        encoded_size = len(safe.encode("utf-8"))
+        if encoded_size > self.config.storage.max_raw_payload_bytes:
+            return None
+        digest = hashlib.sha256(safe.encode("utf-8")).hexdigest()
+        with self._raw_payload_lock:
+            if digest not in self.raw_payloads:
+                if self._raw_payload_bytes + encoded_size > self._max_raw_cycle_bytes:
+                    return None
+                self.raw_payloads[digest] = (safe, fetched_at or utcnow())
+                self._raw_payload_bytes += encoded_size
+        return digest
+
+    def take_raw_payloads(self) -> Dict[str, Tuple[str, datetime]]:
+        """Retira els payloads temporals perquè el pipeline els persisteixi."""
+        with self._raw_payload_lock:
+            payloads = self.raw_payloads
+            self.raw_payloads = {}
+            self._raw_payload_bytes = 0
+            return payloads
+
+    def _load_detail_cursors(self) -> Dict[str, str]:
+        try:
+            state = json.loads(self._detail_queue_path.read_text(encoding="utf-8"))
+            cursors = state.get("next_event_by_sport", {}) if isinstance(state, dict) else {}
+            if isinstance(cursors, dict):
+                return {str(k): str(v) for k, v in cursors.items()}
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, TypeError) as exc:
+            logger.warning("Winamax: no s'ha pogut llegir el cursor incremental (%s)", type(exc).__name__)
+        return {}
+
+    def _save_detail_cursors(self, cursors: Dict[str, str]) -> None:
+        temp_path: Optional[Path] = None
+        try:
+            self._detail_queue_path.parent.mkdir(parents=True, exist_ok=True)
+            temp_dir = worktree_path("data/tmp")
+            temp_dir.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=temp_dir, prefix="winamax-detail-", suffix=".tmp", delete=False
+            ) as handle:
+                temp_path = Path(handle.name)
+                json.dump({"version": 1, "next_event_by_sport": cursors}, handle, sort_keys=True)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp_path, self._detail_queue_path)
+        except OSError as exc:
+            logger.warning("Winamax: no s'ha pogut persistir el cursor incremental (%s)", type(exc).__name__)
+            if temp_path is not None:
+                try:
+                    temp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    @contextmanager
+    def _detail_queue_lock(self) -> Iterator[None]:
+        """Serialitza selecció, consultes i checkpoints entre processos."""
+        lock_path = self._detail_queue_path.with_name(self._detail_queue_path.name + ".lock")
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        with lock_path.open("a+b") as handle:
+            if os.name == "nt":
+                import msvcrt
+
+                handle.seek(0, os.SEEK_END)
+                if handle.tell() == 0:
+                    handle.write(b"\0")
+                    handle.flush()
+                handle.seek(0)
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                except OSError as exc:
+                    raise TimeoutError("la cua de detall ja està bloquejada") from exc
+                try:
+                    yield
+                finally:
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                try:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError as exc:
+                    raise TimeoutError("la cua de detall ja està bloquejada") from exc
+                try:
+                    yield
+                finally:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+    def _select_detail_events(
+        self, records: List[OddsRecord], max_details: int
+    ) -> Tuple[List[str], List[Dict[str, str]]]:
+        by_sport: Dict[str, List[str]] = defaultdict(list)
+        for record in records:
+            if record.event_id and not record.is_boosted:
+                by_sport[record.sport].append(str(record.event_id))
+        by_sport = {sport: sorted(set(ids), key=lambda value: (not value.isdigit(), int(value) if value.isdigit() else value))
+                    for sport, ids in by_sport.items()}
+
+        cursors = self._load_detail_cursors()
+        queues: Dict[str, deque[str]] = {}
+        start_indexes: Dict[str, int] = {}
+        for sport, ids in by_sport.items():
+            start = ids.index(cursors[sport]) if cursors.get(sport) in ids else 0
+            start_indexes[sport] = start
+            queues[sport] = deque(ids[start:] + ids[:start])
+
+        sport_order = sorted(queues)
+        next_sport = cursors.get("__next_sport__")
+        if next_sport in sport_order:
+            start_sport = sport_order.index(next_sport)
+            sport_order = sport_order[start_sport:] + sport_order[:start_sport]
+
+        selected: List[str] = []
+        checkpoints: List[Dict[str, str]] = []
+        progress = dict(cursors)
+        while queues and max_details > 0 and len(selected) < max_details:
+            for sport in sport_order:
+                if sport not in queues:
+                    continue
+                event_id = queues[sport].popleft()
+                selected.append(event_id)
+                ids = by_sport[sport]
+                progress[sport] = ids[(ids.index(event_id) + 1) % len(ids)]
+                progress["__next_sport__"] = sport_order[(sport_order.index(sport) + 1) % len(sport_order)]
+                checkpoints.append(dict(progress))
+                if not queues[sport]:
+                    del queues[sport]
+                if len(selected) >= max_details:
+                    break
+        for sport, ids in by_sport.items():
+            if sport not in progress or progress[sport] not in ids:
+                progress[sport] = ids[0]
+        if checkpoints:
+            checkpoints[-1] = progress
+        return selected, checkpoints
 
     # ------------------------------------------------------------------ parsing
 
@@ -242,40 +622,6 @@ class WinamaxScraper(BaseScraper):
         composed = f"{cat_name} - {tourn_name}".strip(" -")
         return composed or fallback
 
-    @staticmethod
-    def _resolve_status_and_phase(
-        match: Dict[str, Any],
-        bet: Dict[str, Any],
-        outcome: Dict[str, Any],
-        odd: Any,
-    ) -> Tuple[Optional[float], OddsStatus, Phase, str]:
-        status = OddsStatus.ACTIVE
-        decimal_odds: Optional[float] = None
-        try:
-            value = float(odd)
-            if value > 1.0:
-                decimal_odds = value
-            else:
-                status = OddsStatus.UNKNOWN
-        except (TypeError, ValueError):
-            status = OddsStatus.UNKNOWN
-        if outcome.get("available") is False or bet.get("available") is False:
-            status = OddsStatus.SUSPENDED
-
-        match_status = str(match.get("status") or "").upper()
-        period_name = str(match.get("period") or "")
-        if match_status == "LIVE" or bool(match.get("live") or match.get("reallyLive")) or (
-            period_name not in ("not_started", "")
-        ):
-            phase = Phase.LIVE
-        elif match_status == "PREMATCH":
-            phase = Phase.PREMATCH
-        else:
-            phase = Phase.UNKNOWN
-
-        mid_str = str(match.get("matchId") or match.get("id") or "")
-        return decimal_odds, status, phase, mid_str
-
     def _build_record(
         self,
         match: Dict[str, Any],
@@ -287,6 +633,7 @@ class WinamaxScraper(BaseScraper):
         competition: Optional[str],
         state: Dict[str, Any],
         raw_ref: Optional[str] = None,
+        captured_at: Optional[datetime] = None,
         is_boosted: bool = False,
         max_stake: Optional[float] = None,
         boost_label: Optional[str] = None,
@@ -294,212 +641,46 @@ class WinamaxScraper(BaseScraper):
     ) -> Optional[OddsRecord]:
         """Converteix una tripleta (match, bet, outcome) a OddsRecord."""
         label = str(bet.get("betTypeName") or bet.get("betTitle") or "").strip()
-        mkt_id_num = bet.get("marketId")
-        try:
-            mkt_id_int = int(mkt_id_num) if mkt_id_num is not None else -1
-        except (TypeError, ValueError):
-            mkt_id_int = -1
+        raw_market_id = str(bet.get("marketId") or "")
+        mkt_id_num = int(raw_market_id) if raw_market_id.isdigit() else None
         sport = self._resolve_sport_slug(match.get("sportId"), state)
-        sv_raw = str(bet.get("specialBetValue") or "")
-        sv_low = sv_raw.lower()
-        code = outcome.get("code")
-        code_low = str(code or "").strip().lower()
-        olabel = str(outcome.get("label") or "").strip()
 
-        _WINAMAX_MKT_SPEC: Dict[int, Tuple[str, str, Optional[str]]] = {
-            1: (N.MARKET_1X2, "ft", None),
-            60: (N.MARKET_1X2, "1h", None),
-            10: (N.MARKET_DOUBLE_CHANCE, "ft", None),
-            63: (N.MARKET_DOUBLE_CHANCE, "1h", None),
-            11: (N.MARKET_MONEYLINE, "ft", "dnb"),
-            64: (N.MARKET_MONEYLINE, "1h", "dnb"),
-            219: (N.MARKET_MONEYLINE, "ft", "incl_ot" if sport == "basketball" else None),
-            186: (N.MARKET_MONEYLINE, "ft", None),
-            202: (N.MARKET_MONEYLINE, "set_2" if ("setnr=2" in sv_low or "2º set" in label.lower()) else "set_1", None),
-            18: (N.MARKET_OVER_UNDER, "ft", "goals"),
-            19: (N.MARKET_OVER_UNDER, "ft", "goals_home"),
-            20: (N.MARKET_OVER_UNDER, "ft", "goals_away"),
-            68: (N.MARKET_OVER_UNDER, "1h", "points" if sport == "basketball" else "goals"),
-            69: (N.MARKET_OVER_UNDER, "1h", "points_home" if sport == "basketball" else "goals_home"),
-            70: (N.MARKET_OVER_UNDER, "1h", "points_away" if sport == "basketball" else "goals_away"),
-            90: (N.MARKET_OVER_UNDER, "2h", "points" if sport == "basketball" else "goals"),
-            91: (N.MARKET_OVER_UNDER, "2h", "points_home" if sport == "basketball" else "goals_home"),
-            92: (N.MARKET_OVER_UNDER, "2h", "points_away" if sport == "basketball" else "goals_away"),
-            29: (N.MARKET_BTTS, "ft", None),
-            75: (N.MARKET_BTTS, "1h", None),
-            95: (N.MARKET_BTTS, "2h", None),
-            26: (N.MARKET_ODD_EVEN, "ft", "goals"),
-            74: (N.MARKET_ODD_EVEN, "1h", "points" if sport == "basketball" else "goals"),
-            165: (N.MARKET_HANDICAP, "ft", "corners"),
-            166: (N.MARKET_OVER_UNDER, "ft", "corners"),
-            167: (N.MARKET_OVER_UNDER, "ft", "corners_home"),
-            168: (N.MARKET_OVER_UNDER, "ft", "corners_away"),
-            172: (N.MARKET_ODD_EVEN, "ft", "corners"),
-            177: (N.MARKET_OVER_UNDER, "1h", "corners"),
-            183: (N.MARKET_ODD_EVEN, "1h", "corners"),
-            139: (N.MARKET_OVER_UNDER, "ft", "cards"),
-            152: (N.MARKET_OVER_UNDER, "1h", "cards"),
-            9223: (N.MARKET_OVER_UNDER, "ft", "shots"),
-            9224: (N.MARKET_OVER_UNDER, "ft", "shots_home"),
-            9225: (N.MARKET_OVER_UNDER, "ft", "shots_away"),
-            9226: (N.MARKET_OVER_UNDER, "ft", "shots_on_target"),
-            9227: (N.MARKET_OVER_UNDER, "ft", "shots_on_target_home"),
-            9228: (N.MARKET_OVER_UNDER, "ft", "shots_on_target_away"),
-            9428: (N.MARKET_OVER_UNDER, "ft", "offsides"),
-            9429: (N.MARKET_OVER_UNDER, "ft", "offsides_home"),
-            9430: (N.MARKET_OVER_UNDER, "ft", "offsides_away"),
-            9432: (N.MARKET_OVER_UNDER, "ft", "fouls"),
-            9433: (N.MARKET_OVER_UNDER, "ft", "fouls_home"),
-            9434: (N.MARKET_OVER_UNDER, "ft", "fouls_away"),
-            225: (N.MARKET_OVER_UNDER, "ft", "points"),
-            227: (N.MARKET_OVER_UNDER, "ft", "points_home"),
-            228: (N.MARKET_OVER_UNDER, "ft", "points_away"),
-            229: (N.MARKET_ODD_EVEN, "ft", "points"),
-            9127: (N.MARKET_OVER_UNDER, "ft", "threes"),
-            9128: (N.MARKET_OVER_UNDER, "ft", "threes_home"),
-            9129: (N.MARKET_OVER_UNDER, "ft", "threes_away"),
-            189: (N.MARKET_OVER_UNDER, "ft", "games"),
-            190: (N.MARKET_OVER_UNDER, "ft", "games_home"),
-            191: (N.MARKET_OVER_UNDER, "ft", "games_away"),
-            198: (N.MARKET_ODD_EVEN, "ft", "games"),
-            204: (N.MARKET_OVER_UNDER, "set_2" if "setnr=2" in sv_low else "set_1", "games"),
-            314: (N.MARKET_OVER_UNDER, "ft", "sets"),
-            16: (N.MARKET_HANDICAP, "ft", "goals"),
-            7016: (N.MARKET_HANDICAP, "ft", "goals"),
-            223: (N.MARKET_HANDICAP, "ft", "points"),
-            66: (N.MARKET_HANDICAP, "1h", "points" if sport == "basketball" else "goals"),
-            187: (N.MARKET_HANDICAP, "ft", "games"),
-            188: (N.MARKET_HANDICAP, "ft", "sets"),
-            203: (N.MARKET_HANDICAP, "set_1", "games"),
-        }
-
-        if mkt_id_int in _NBA_PLAYER_PROP_BETS and " - " in label:
+        spec = _market_spec(mkt_id_num, sport, label, len(bet.get("outcomes") or []))
+        market_period = _period_from_label(label)
+        if mkt_id_num in (534, 8016):
+            spec = (N.MARKET_OTHER, None, f"winamax_{mkt_id_num}")
+        if mkt_id_num in _NBA_PLAYER_PROP_BETS and " - " in label:
             market_type = N.MARKET_PLAYER_PROP
-            variant = _NBA_PLAYER_PROP_BETS[mkt_id_int]
+            variant = _NBA_PLAYER_PROP_BETS[int(mkt_id_num)]
             player_name = label.rsplit(" - ", 1)[-1].strip()
-            line = N.canonical_line(_line_from_special(bet.get("specialBetValue")))
-            sel_base = N.canonical_selection(olabel, N.MARKET_OVER_UNDER)
+            line = _line_from_special(bet.get("specialBetValue"))
+            sel_base = N.canonical_selection(str(outcome.get("label") or ""), N.MARKET_OVER_UNDER)
             selection = f"{player_name}|{sel_base}" if player_name else sel_base
-            spec_period: Optional[str] = "ft"
-        elif sport == "soccer" and mkt_id_int in _SOCCER_COUNT_PLAYER_PROPS and olabel:
-            count_raw = _line_from_special(bet.get("specialBetValue"))
-            try:
-                cnt_val = float(count_raw) if count_raw is not None else 1.0
-            except ValueError:
-                cnt_val = 0.0
-            if cnt_val >= 1.0:
-                market_type = N.MARKET_PLAYER_PROP
-                variant = _SOCCER_COUNT_PLAYER_PROPS[mkt_id_int]
-                line = N.canonical_line(cnt_val - 0.5)
-                selection = f"{olabel}|{N.SEL_OVER}"
-                spec_period = "ft"
-            else:
-                market_type = N.MARKET_OTHER
-                variant = f"winamax_{mkt_id_int}"
-                selection = N._clean_label(olabel or str(code)) or f"outcome_{outcome_id}"
-                line = None
-                spec_period = None
-        elif mkt_id_int == 534 or mkt_id_int == 8016:
-            # 534 = Outrights (guanyador de torneig/lliga); 8016 = guanya per X o més gols (Sí/No)
-            market_type = N.MARKET_OTHER
-            variant = f"winamax_{mkt_id_int}"
-            selection = N._clean_label(olabel or str(code)) or f"outcome_{outcome_id}"
-            line = N.canonical_line(_line_from_special(bet.get("specialBetValue")))
-            spec_period = None
-        elif mkt_id_int in _WINAMAX_MKT_SPEC and not (mkt_id_int in (1, 60) and sport != "soccer"):
-            market_type, spec_period, variant = _WINAMAX_MKT_SPEC[mkt_id_int]
-            line = N.canonical_line(_line_from_special(bet.get("specialBetValue")))
-            c1 = str(match.get("competitor1Name") or "")
-            c2 = str(match.get("competitor2Name") or "")
-            if market_type == N.MARKET_1X2:
-                selection = N.canonical_selection(str(code), market_type)
-                if selection not in (N.SEL_HOME, N.SEL_DRAW, N.SEL_AWAY):
-                    selection = N.canonical_selection(olabel, market_type)
-            elif market_type == N.MARKET_MONEYLINE:
-                if code_low == "1" or (c1 and N.normalize_team_name(olabel) == N.normalize_team_name(c1)):
-                    selection = N.SEL_HOME
-                elif code_low == "2" or (c2 and N.normalize_team_name(olabel) == N.normalize_team_name(c2)):
-                    selection = N.SEL_AWAY
-                else:
-                    selection = N.canonical_selection(olabel or str(code), market_type)
-            elif market_type == N.MARKET_HANDICAP:
-                selection = ""
-                # Prioritat 1: nom real de l'equip/jugador dins olabel ("Fiorentina -2.5" / "Udinese +2.5")
-                lbl_team = re.sub(r"\s*[+-]?\d+(?:[.,]\d+)?\s*$", "", olabel).strip()
-                if lbl_team and c1 and c2:
-                    cl = N.clean_team_name(lbl_team)
-                    c1n = N.clean_team_name(c1)
-                    c2n = N.clean_team_name(c2)
-                    sim1 = N.token_sort_ratio(cl, c1n)
-                    sim2 = N.token_sort_ratio(cl, c2n)
-                    t1_ok = N.teams_similar(cl, c1n, sport, 68.0)
-                    t2_ok = N.teams_similar(cl, c2n, sport, 68.0)
-                    if t1_ok and not t2_ok:
-                        selection = N.SEL_HOME
-                    elif t2_ok and not t1_ok:
-                        selection = N.SEL_AWAY
-                    elif (t1_ok or t2_ok) and abs(sim1 - sim2) >= 12.0:
-                        selection = N.SEL_HOME if sim1 > sim2 else N.SEL_AWAY
-                # Prioritat 2: codi Winamax ('1'/'1714' = HOME, '2'/'1715' = AWAY, 'yes'/'no' depèn del signe hcp)
-                if not selection:
-                    if code_low in ("1", "1714"):
-                        selection = N.SEL_HOME
-                    elif code_low in ("2", "1715"):
-                        selection = N.SEL_AWAY
-                    elif code_low in ("yes", "no") and line is not None:
-                        hcp_val = float(line)
-                        if hcp_val <= 0:
-                            selection = N.SEL_HOME if code_low == "yes" else N.SEL_AWAY
-                        else:
-                            selection = N.SEL_HOME if code_low == "no" else N.SEL_AWAY
-                    else:
-                        selection = N.canonical_selection(olabel or str(code), market_type)
-                if selection not in (N.SEL_HOME, N.SEL_AWAY):
-                    market_type = N.MARKET_OTHER
-            elif market_type == N.MARKET_OVER_UNDER:
-                selection = N.canonical_selection(olabel or str(code), N.MARKET_OVER_UNDER)
-                if selection not in (N.SEL_OVER, N.SEL_UNDER):
-                    market_type = N.MARKET_OTHER
-                if line is None:
-                    line = N.extract_line(olabel)
-            elif market_type == N.MARKET_BTTS:
-                selection = N.canonical_selection(olabel or str(code), N.MARKET_BTTS)
-            elif market_type == N.MARKET_DOUBLE_CHANCE:
-                selection = N.canonical_selection(str(code), N.MARKET_DOUBLE_CHANCE)
-                if selection not in ("HOME_OR_DRAW", "HOME_OR_AWAY", "DRAW_OR_AWAY"):
-                    selection = self._resolve_double_chance(olabel, match) or ""
-                if selection not in ("HOME_OR_DRAW", "HOME_OR_AWAY", "DRAW_OR_AWAY"):
-                    market_type = N.MARKET_OTHER
-                    selection = N._clean_label(olabel or str(code)) or f"outcome_{outcome_id}"
-            elif market_type == N.MARKET_ODD_EVEN:
-                selection = N.canonical_selection(olabel, N.MARKET_ODD_EVEN)
-                if selection not in ("ODD", "EVEN"):
-                    selection = N.canonical_selection(str(code), N.MARKET_ODD_EVEN)
-                if selection not in ("ODD", "EVEN"):
-                    market_type = N.MARKET_OTHER
-            else:
-                selection = N.canonical_selection(olabel or str(code), market_type)
         else:
-            spec_period = None
-            c1 = str(match.get("competitor1Name") or "")
-            c2 = str(match.get("competitor2Name") or "")
-            lbl_clean = N._clean_label(label)
-            # Evita classificar sub-mercats d'equip/quart/minut/combinades com a totals o BTTS del partit
-            has_team_in_lbl = bool(
-                (c1 and N.clean_team_name(c1) and N.clean_team_name(c1) in N.clean_team_name(label))
-                or (c2 and N.clean_team_name(c2) and N.clean_team_name(c2) in N.clean_team_name(label))
-                or " por " in f" {lbl_clean} "
-                or " cada " in f" {lbl_clean} "
-                or " cuarto" in lbl_clean
-                or " minut" in lbl_clean
-                or re.search(r"\d+:\d+", lbl_clean)
-            )
-            market_type = N.MARKET_OTHER if has_team_in_lbl else N.canonical_market_type(label)
+            market_type = N.canonical_market_type(label)
             if market_type == N.MARKET_1X2 and sport in ("basketball", "tennis", "volleyball", "table_tennis", "badminton", "snooker", "darts", "mma", "boxing") and len(bet.get("outcomes") or []) == 2:
                 market_type = N.MARKET_MONEYLINE
             variant = _market_variant(label)
+            if spec is not None:
+                market_type, market_period, variant = spec
+            code = outcome.get("code")
+            olabel = str(outcome.get("label") or "").strip()
 
-            if market_type == N.MARKET_1X2:
+            line = _line_from_special(bet.get("specialBetValue"))
+            if market_type == N.MARKET_HANDICAP:
+                signed = re.search(r"\s+\(?([+−-]?\d+(?:[.,]\d+)?)\)?$", olabel)
+                name = N.normalize_team_name(olabel[:signed.start()] if signed else olabel)
+                named_sides = {
+                    N.normalize_team_name(match.get("competitor1Name")): N.SEL_HOME,
+                    N.normalize_team_name(match.get("competitor2Name")): N.SEL_AWAY,
+                }
+                selection = named_sides.get(name) if name else None
+                normalized = N.home_handicap_line(selection, signed[1]) if signed else line
+                if selection is None or normalized is None or (line is not None and line != normalized):
+                    market_type, selection = N.MARKET_OTHER, olabel
+                else:
+                    line = normalized
+            elif market_type == N.MARKET_1X2:
                 selection = N.canonical_selection(str(code), market_type)
                 if selection not in (N.SEL_HOME, N.SEL_DRAW, N.SEL_AWAY):
                     selection = N.canonical_selection(olabel, market_type)
@@ -514,12 +695,13 @@ class WinamaxScraper(BaseScraper):
                     selection = N.SEL_AWAY
                 else:
                     selection = N.canonical_selection(olabel or str(code), market_type)
-                if sport == "basketball" and len(bet.get("outcomes") or []) == 2 and variant is None:
-                    variant = "incl_ot"
             else:
                 selection = N.canonical_selection(olabel, market_type)
                 if selection == N._clean_label(olabel):
                     selection = N.canonical_selection(str(code), market_type)
+
+            if market_type == N.MARKET_OTHER and olabel:
+                selection = olabel
 
             if selection in ("unknown", ""):
                 selection = N._clean_label(olabel or str(code)) or f"outcome_{outcome_id}"
@@ -527,14 +709,53 @@ class WinamaxScraper(BaseScraper):
             if market_type == N.MARKET_OVER_UNDER and selection not in (N.SEL_OVER, N.SEL_UNDER):
                 market_type = N.MARKET_OTHER
 
-            line = N.canonical_line(_line_from_special(bet.get("specialBetValue")))
             if line is None and market_type == N.MARKET_OVER_UNDER:
-                line = N.extract_line(olabel)
+                line = N.canonical_line(N.extract_line(olabel))
+            if market_type == N.MARKET_OTHER:
+                source_label = N._clean_label(label)[:80]
+                variant = f"winamax_{raw_market_id or 'unknown'}:{source_label}" if source_label else (
+                    variant or f"winamax_{raw_market_id or 'unknown'}"
+                )
 
-        decimal_odds, status, phase, mid_str = self._resolve_status_and_phase(match, bet, outcome, odd)
+            if sport == "basketball" and market_type == N.MARKET_MONEYLINE and (market_period or "ft") == "ft":
+                low_label = N._clean_label(label)
+                if "prorroga incluida" in low_label or "incluyendo prorroga" in low_label:
+                    variant = "incl_ot"
+                elif "sin prorroga" in low_label or "tiempo reglamentario" in low_label:
+                    variant = "regulation"
+                else:
+                    variant = variant or "winamax_overtime_unspecified"
 
-        market_period = spec_period or _period_from_label(label) or ("ft" if market_type != N.MARKET_OTHER else None)
+            if market_type == N.MARKET_OVER_UNDER and variant in ("goals", "corners", "cards", "points"):
+                scope = _team_total_scope(label, match)
+                if scope:
+                    variant = f"{variant}_{scope}"
+
+        status = _availability_status(bet, outcome)
+        decimal_odds: Optional[float] = None
+        try:
+            value = float(odd)
+            if value > 1.0:
+                decimal_odds = value
+            elif status == OddsStatus.ACTIVE:
+                status = OddsStatus.UNKNOWN
+        except (TypeError, ValueError):
+            if status == OddsStatus.ACTIVE:
+                status = OddsStatus.UNKNOWN
+        match_status = str(match.get("status") or "").upper()
+        period_name = str(match.get("period") or "")
+        if match_status == "LIVE" or bool(match.get("live") or match.get("reallyLive")) or (
+            period_name not in ("not_started", "")
+        ):
+            phase = Phase.LIVE
+        elif match_status == "PREMATCH":
+            phase = Phase.PREMATCH
+        else:
+            phase = Phase.UNKNOWN
+
+        market_period = market_period or ("ft" if market_type != N.MARKET_OTHER else None)
         comp_resolved = self._resolve_competition_name(match, state, competition)
+        mid_str = str(match.get("matchId") or match.get("id") or "")
 
         return OddsRecord(
             bookmaker=self.key,
@@ -556,6 +777,7 @@ class WinamaxScraper(BaseScraper):
             market_period=market_period,
             market_line=line,
             market_variant=variant,
+            captured_at=captured_at or utcnow(),
             event_url=EVENT_URL_TEMPLATE.format(match_id=mid_str),
             raw_ref=raw_ref,
             scraper_version=self.version,
@@ -587,9 +809,11 @@ class WinamaxScraper(BaseScraper):
         *,
         competition: Optional[str] = None,
         raw_ref: Optional[str] = None,
+        captured_at: Optional[datetime] = None,
         include_all_loaded_bets: bool = False,
     ) -> List[OddsRecord]:
         """Parseja els esdeveniments prematch/live del PRELOADED_STATE."""
+        captured_at = captured_at or utcnow()
         matches = state.get("matches")
         if not isinstance(matches, dict):
             raise ParseError("payload sense 'matches': format de torneig canviat")
@@ -624,6 +848,7 @@ class WinamaxScraper(BaseScraper):
                     record = self._build_record(
                         match, bet, outcome, odd, outcome_id,
                         competition=competition, state=state, raw_ref=raw_ref,
+                        captured_at=captured_at,
                     )
                     if record is not None:
                         dk = (str(record.event_id), str(record.market_id), str(record.selection_id))
@@ -639,8 +864,12 @@ class WinamaxScraper(BaseScraper):
         competition: Optional[str] = None,
         match_id: str,
         raw_ref: Optional[str] = None,
+        captured_at: Optional[datetime] = None,
+        market_id: Optional[str] = None,
+        strict: bool = False,
     ) -> List[OddsRecord]:
         """Parseja TOTS els mercats d'una pàgina de partit (payload complet)."""
+        captured_at = captured_at or utcnow()
         matches = state.get("matches", {})
         match = matches.get(str(match_id))
         if not isinstance(match, dict):
@@ -649,31 +878,50 @@ class WinamaxScraper(BaseScraper):
         odds = state.get("odds", {})
         outcomes = state.get("outcomes", {})
         records: List[OddsRecord] = []
-        bet_ids = match.get("bets") or []
+        bet_ids = match.get("bets")
+        if strict and not isinstance(bet_ids, list):
+            raise ParseError("Winamax: llista de mercats absent")
+        bet_ids = bet_ids or []
+        if strict:
+            status = str(match.get("status") or "").upper()
+            if status in ("FINISHED", "CANCELLED", "CANCELED", "CLOSED", "ENDED"):
+                return []
+            if status not in ("PREMATCH", "LIVE"):
+                raise ParseError("Winamax: estat d'esdeveniment desconegut")
         for bet_id in bet_ids:
             bet = bets.get(str(bet_id))
-            if not isinstance(bet, dict):
+            if market_id is not None and str(bet_id) != market_id:
                 continue
-            for outcome_id in bet.get("outcomes") or []:
+            if not isinstance(bet, dict) or not isinstance(bet.get("outcomes"), list):
+                if strict:
+                    raise ParseError("Winamax: mercat incomplet al detall")
+                continue
+            for outcome_id in bet["outcomes"]:
                 outcome = outcomes.get(str(outcome_id))
                 odd = odds.get(str(outcome_id))
                 if not isinstance(outcome, dict):
+                    if strict:
+                        raise ParseError("Winamax: selecció absent al detall")
                     continue
                 record = self._build_record(
                     match, bet, outcome, odd, outcome_id,
                     competition=competition, state=state, raw_ref=raw_ref,
+                    captured_at=captured_at,
                 )
                 if record is not None:
-                    records.append(record)
+                    records.append(replace(record, captured_at=captured_at))
         return records
 
-    def parse_supercuotas(self, state: Dict[str, Any], *, raw_ref: Optional[str] = None) -> List[OddsRecord]:
-        """Extreu les Supercuotas (/sports/100000) amb tope màxim en EUR i mapeig canònic."""
+    def parse_supercuotas(
+        self, state: Dict[str, Any], *, raw_ref: Optional[str] = None,
+        captured_at: Optional[datetime] = None,
+    ) -> List[OddsRecord]:
+        """Extreu les Supercuotas (/sports/100000) amb tope màxim en EUR i regla separada."""
+        captured_at = captured_at or utcnow()
         matches = state.get("matches") or {}
         bets = state.get("bets") or {}
         outcomes = state.get("outcomes") or {}
         odds = state.get("odds") or {}
-        cats = state.get("categories") or {}
         records: List[OddsRecord] = []
         for mid, match in matches.items():
             if not isinstance(match, dict):
@@ -683,62 +931,76 @@ class WinamaxScraper(BaseScraper):
                 continue
             bet_title = str(main_bet.get("betTitle") or main_bet.get("betName") or "").strip()
             match_title = str(match.get("title") or "").replace("\xa0", " ").strip()
-            cat_name = str((cats.get(str(match.get("categoryId"))) or {}).get("categoryName") or "").strip()
             m_cap = _MAX_STAKE_RE.search(bet_title) or _MAX_STAKE_RE.search(match_title)
             if m_cap:
                 max_stake = float(m_cap.group(1).replace(",", "."))
-            elif "gran supercuota" in (bet_title + " " + match_title).lower():
-                max_stake = 10.0
             else:
-                max_stake = 20.0
+                max_stake = None
+            boost_label = bet_title or "Winamax Supercuota"
             for oid in main_bet.get("outcomes") or []:
                 outcome = outcomes.get(str(oid))
                 odd = odds.get(str(oid))
                 if not isinstance(outcome, dict):
                     continue
-                olabel = str(outcome.get("label") or "").replace("\xa0", " ").strip()
-                parsed_ev = parse_supercuota_event_and_sport(match_title, cat_name, olabel, is_betway=False)
-                if parsed_ev is None:
-                    continue
-                real_sport, participants, prop_text = parsed_ev
-                parsed_mkt = parse_supercuota_market(prop_text, real_sport, participants[0], participants[1])
-                if parsed_mkt is not None:
-                    mtype, sel, mperiod, mline, mvariant = parsed_mkt
-                else:
-                    mtype = N.MARKET_OTHER
-                    sel = N._clean_label(olabel) or f"outcome_{oid}"
-                    mperiod, mline, mvariant = None, None, "winamax_supercuota_combo"
-
-                decimal_odds, status, phase, mid_str = self._resolve_status_and_phase(match, main_bet, outcome, odd)
-                boost_label = f"{bet_title}: {prop_text}" if bet_title else prop_text
-                rec = OddsRecord(
-                    bookmaker=self.key,
-                    sport=real_sport,
-                    market_type=mtype,
-                    selection=sel,
-                    decimal_odds=decimal_odds,
-                    odds_status=status,
-                    event_id=mid_str or str(mid),
-                    market_id=str(main_bet.get("betId") or ""),
-                    selection_id=str(oid),
-                    competition=self._resolve_competition_name(match, state, match_title or "Supercuotas"),
-                    participants=participants,
-                    start_time_utc=_epoch_to_utc(match.get("matchStart")),
-                    phase=phase,
-                    market_period=mperiod,
-                    market_line=mline,
-                    market_variant=mvariant,
-                    event_url=EVENT_URL_TEMPLATE.format(match_id=mid_str or str(mid)),
+                rec = self._build_record(
+                    match, main_bet, outcome, odd, oid,
+                    competition=match_title or "Supercuotas",
+                    state=state,
                     raw_ref=raw_ref,
-                    scraper_version=self.version,
                     is_boosted=True,
                     max_stake=max_stake,
                     boost_label=boost_label,
                     settlement_rule="winamax_supercuota",
+                    captured_at=captured_at,
                 )
-                if not rec.validation_problems():
+                if rec is not None:
+                    category = (state.get("categories") or {}).get(str(match.get("categoryId"))) or {}
+                    event = parse_supercuota_event_and_sport(match_title, category.get("name"), str(outcome.get("label") or ""))
+                    market = parse_supercuota_market(event[2], event[0], *event[1]) if event else None
+                    if market:
+                        kind, selection, period, line, variant = market
+                        rec = replace(rec, sport=event[0], participants=event[1], market_type=kind,
+                                      selection=selection, market_period=period, market_line=line, market_variant=variant)
+                    else:
+                        rec = replace(rec, market_type=N.MARKET_OTHER)
                     records.append(rec)
         return records
+
+    def fetch_event(
+        self, event_id: str, *, market_id: Optional[str] = None,
+        sport: Optional[str] = None, phase: Phase = Phase.PREMATCH,
+    ) -> Optional[list[OddsRecord]]:
+        def check() -> list[OddsRecord]:
+            if not event_id.isascii() or not event_id.isdecimal():
+                raise ParseError("Winamax: identificador d'esdeveniment invàlid")
+            response = fetch_text_curl(
+                EVENT_URL_TEMPLATE.format(match_id=event_id),
+                timeout=10.0, extra_headers={"Accept-Language": "es-ES,es;q=0.9"},
+            )
+            captured_at = utcnow()
+            if response.error == "blocked":
+                raise BlockedError("Winamax: accés denegat al detall")
+            if response.error == "rate_limited":
+                exc = RateLimitedError("Winamax: límit de peticions al detall")
+                exc.retry_after = response.retry_after
+                raise exc
+            if response.status in (404, 410):
+                return []
+            if not response.ok:
+                raise NetworkError("Winamax: detall no disponible")
+            state = extract_preloaded_state(response.text)
+            if not all(isinstance(state.get(field), dict) for field in ("matches", "bets", "outcomes", "odds")):
+                raise ParseError("Winamax: detall incomplet")
+            if event_id not in state["matches"]:
+                return []
+            with self._metrics_lock:
+                self._last_bytes_transferred += response.bytes_transferred or 0
+            return self.parse_match_markets(
+                state, match_id=event_id, raw_ref=None, captured_at=captured_at,
+                market_id=market_id, strict=True,
+            )
+
+        return self._run_event_check(check)
 
     # ---------------------------------------------------------------- discovery
 
@@ -762,24 +1024,103 @@ class WinamaxScraper(BaseScraper):
             ids.append(sid)
         return sorted(ids)
 
+    def _fetch_event_details(
+        self, records: List[OddsRecord], max_details: int, workers: int
+    ) -> Tuple[List[OddsRecord], int, int, int]:
+        """Recupera un lot acotat i actualitza la cua sota bloqueig exclusiu."""
+        max_details = min(40, max(0, int(max_details)))
+        workers = min(4, max(1, int(workers)))
+        started = time.monotonic()
+        detail_records: List[OddsRecord] = []
+        requests = 0
+        pages_ok = 0
+        try:
+            with self._detail_queue_lock():
+                event_ids, checkpoints = self._select_detail_events(records, max_details)
+                last_checkpoint = self._load_detail_cursors()
+
+                def _fetch_ev(mid: str) -> List[OddsRecord]:
+                    ev_html = self._fetch_html(
+                        EVENT_URL_TEMPLATE.format(match_id=mid), retry_rate_limited=False
+                    )
+                    fetched_at = utcnow()
+                    ev_state = extract_preloaded_state(ev_html)
+                    ev_ref = self._capture_raw_state(ev_state, fetched_at=fetched_at)
+                    return self.parse_match_markets(
+                        ev_state, match_id=mid, raw_ref=ev_ref, captured_at=fetched_at
+                    )
+
+                for batch_start in range(0, len(event_ids), workers):
+                    batch = event_ids[batch_start:batch_start + workers]
+                    requests += len(batch)
+                    blocked_error: Optional[BlockedError] = None
+                    rate_limited: Optional[RateLimitedError] = None
+                    with ThreadPoolExecutor(max_workers=len(batch)) as pool:
+                        futures = {pool.submit(_fetch_ev, mid): mid for mid in batch}
+                        for future in as_completed(futures):
+                            try:
+                                detail_records.extend(future.result())
+                                pages_ok += 1
+                            except BlockedError as exc:
+                                blocked_error = exc
+                            except RateLimitedError as exc:
+                                rate_limited = exc
+                                logger.warning(
+                                    "Winamax: pausa de detalls per HTTP 429 (%s)", exc.retry_after
+                                )
+                            except Exception as exc:
+                                logger.warning(
+                                    "Winamax detall match %s: %s", futures[future], exc
+                                )
+
+                    checkpoint_index = min(batch_start + len(batch), len(checkpoints)) - 1
+                    if checkpoint_index >= 0:
+                        checkpoint = checkpoints[checkpoint_index]
+                    else:
+                        checkpoint = last_checkpoint
+                    if blocked_error is not None:
+                        self._save_detail_cursors(last_checkpoint)
+                        raise blocked_error
+                    if rate_limited is not None:
+                        # Reprendre le lot que va limitar Winamax un cop hagi passat
+                        # Retry-After; no avancem el cursor sobre aquests esdeveniments.
+                        self._save_detail_cursors(last_checkpoint)
+                        delay = rate_limited.retry_after
+                        if delay is None or delay <= 0:
+                            delay = self.config.breaker.cooldown_seconds
+                        self._verify_retry_until = max(
+                            self._verify_retry_until, time.monotonic() + delay
+                        )
+                        break
+                    self._save_detail_cursors(checkpoint)
+                    last_checkpoint = checkpoint
+        except TimeoutError:
+            logger.info("Winamax: detall omès perquè la cua ja està en ús per un altre procés")
+            requests = 0
+            pages_ok = 0
+            detail_records = []
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        return detail_records, requests, pages_ok, elapsed_ms
+
     # ------------------------------------------------------------------- cicle
 
     def fetch(self) -> List[OddsRecord]:
         self._last_bytes_transferred = 0
+        with self._raw_payload_lock:
+            self.raw_payloads = {}
+            self._raw_payload_bytes = 0
         opts = self.scraper_config.options
         records: List[OddsRecord] = []
-        seen_keys: Set[Tuple[str, str, str]] = set()
-
-        skip_other = bool(opts.get("skip_other", False))
+        record_indexes: Dict[
+            Tuple[str, str, str, str, Optional[str], Optional[str], Optional[str], bool, Optional[str]],
+            int,
+        ] = {}
+        detail_requests = 0
+        detail_pages_ok = 0
+        detail_elapsed_ms = 0
 
         def _append_unique(new_recs: List[OddsRecord]) -> None:
-            for r in new_recs:
-                if skip_other and r.market_type == N.MARKET_OTHER and not r.is_boosted:
-                    continue
-                k = (str(r.event_id), str(r.market_id), str(r.selection_id))
-                if k not in seen_keys:
-                    seen_keys.add(k)
-                    records.append(r)
+            _merge_latest_records(records, record_indexes, new_recs)
 
         # Si hi ha URLs explícites configurades (p. ex. tests o perfil acotat), les consultem directament.
         if self.scraper_config.competitions:
@@ -789,9 +1130,12 @@ class WinamaxScraper(BaseScraper):
                     logger.warning("Winamax: competició %s sense URL; ignorada", comp_key)
                     continue
                 html = self._fetch_html(url)
-                raw_ref = hashlib.sha256(html.encode("utf-8", errors="replace")).hexdigest()
+                captured_at = utcnow()
                 state = extract_preloaded_state(html)
-                _append_unique(self.parse_tournament(state, competition=comp_key, raw_ref=raw_ref))
+                raw_ref = self._capture_raw_state(state, fetched_at=captured_at)
+                _append_unique(self.parse_tournament(
+                    state, competition=comp_key, raw_ref=raw_ref, captured_at=captured_at
+                ))
         else:
             # Descoberta dinàmica de tots els esports disponibles
             sport_ids = opts.get("sport_ids")
@@ -800,111 +1144,78 @@ class WinamaxScraper(BaseScraper):
             for sid in sport_ids:
                 url = SPORT_URL_TEMPLATE.format(sport_id=int(sid))
                 html = self._fetch_html(url)
-                raw_ref = hashlib.sha256(html.encode("utf-8", errors="replace")).hexdigest()
+                captured_at = utcnow()
                 state = extract_preloaded_state(html)
+                raw_ref = self._capture_raw_state(state, fetched_at=captured_at)
                 _append_unique(
-                    self.parse_tournament(state, competition=None, raw_ref=raw_ref, include_all_loaded_bets=True)
+                    self.parse_tournament(
+                        state, competition=None, raw_ref=raw_ref, captured_at=captured_at,
+                        include_all_loaded_bets=True,
+                    )
                 )
 
             if opts.get("include_supercuotas", True):
                 try:
                     sc_html = self._fetch_html(SUPERCUOTAS_URL)
-                    sc_ref = hashlib.sha256(sc_html.encode("utf-8", errors="replace")).hexdigest()
+                    sc_captured_at = utcnow()
                     sc_state = extract_preloaded_state(sc_html)
-                    _append_unique(self.parse_supercuotas(sc_state, raw_ref=sc_ref))
+                    sc_ref = self._capture_raw_state(sc_state, fetched_at=sc_captured_at)
+                    _append_unique(self.parse_supercuotas(
+                        sc_state, raw_ref=sc_ref, captured_at=sc_captured_at
+                    ))
                 except BlockedError:
                     raise
                 except Exception as exc:
                     logger.warning("Winamax Supercuotas error: %s", exc)
 
-        # Extracció opcional de mercats complets per partit (prioritzant prematch propers equilibrats per esport)
+        listing_bytes = self._last_bytes_transferred
+        # Extracció opcional de mercats complets per partit
         if opts.get("fetch_event_details", False):
-            max_details = int(opts.get("max_event_details", 40))
-            workers = max(1, int(opts.get("detail_workers", 4)))
-            by_ev: Dict[str, Tuple[int, float, str]] = {}
-            for r in records:
-                if not r.event_id or r.is_boosted or r.event_id in by_ev:
-                    continue
-                ph_rank = 0 if r.phase is Phase.PREMATCH else 1
-                ts_rank = r.start_time_utc.timestamp() if r.start_time_utc else 9e12
-                by_ev[str(r.event_id)] = (ph_rank, ts_rank, r.sport)
-            by_sport: Dict[str, List[Tuple[int, float, str]]] = {}
-            for mid, (ph_r, ts_r, sp_r) in by_ev.items():
-                by_sport.setdefault(sp_r, []).append((ph_r, ts_r, mid))
-            for lst in by_sport.values():
-                lst.sort()
-            event_ids: List[str] = []
-            # Round-robin per esport perquè futbol no tapi bàsquet ni tennis
-            queues = [by_sport[k] for k in sorted(by_sport.keys())]
-            idx = 0
-            while any(queues):
-                q_next = []
-                for lst in queues:
-                    if idx < len(lst):
-                        event_ids.append(lst[idx][2])
-                        if idx + 1 < len(lst):
-                            q_next.append(lst)
-                if not q_next:
-                    break
-                queues = q_next
-                idx += 1
-                if max_details > 0 and len(event_ids) >= max_details:
-                    break
-            if max_details > 0:
-                event_ids = event_ids[:max_details]
+            # El màxim és un pressupost per cicle; la cua persistent rota els
+            # esdeveniments perquè els primers del llistat no monopolitzin el límit.
+            max_details = min(40, max(0, int(opts.get("max_event_details", 40))))
+            workers = min(4, max(1, int(opts.get("detail_workers", 4))))
+            detail_records, detail_requests, detail_pages_ok, detail_elapsed_ms = (
+                self._fetch_event_details(records, max_details, workers)
+            )
+            _append_unique(detail_records)
 
-            def _fetch_ev(mid: str) -> List[OddsRecord]:
-                ev_html = self._fetch_html(EVENT_URL_TEMPLATE.format(match_id=mid))
-                ev_ref = hashlib.sha256(ev_html.encode("utf-8", errors="replace")).hexdigest()
-                ev_state = extract_preloaded_state(ev_html)
-                return self.parse_match_markets(ev_state, match_id=mid, raw_ref=ev_ref)
-
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                futs = {pool.submit(_fetch_ev, mid): mid for mid in event_ids}
-                for fut in as_completed(futs):
-                    try:
-                        _append_unique(fut.result())
-                    except BlockedError:
-                        raise
-                    except Exception as exc:
-                        logger.warning("Winamax detall match %s: %s", futs[fut], exc)
+        market_type_counts = Counter(record.market_type for record in records)
+        total_bytes = self._last_bytes_transferred
+        self.last_coverage_metrics = {
+            "events": len({record.event_id for record in records if record.event_id}),
+            "markets": len({(record.event_id, record.market_id) for record in records}),
+            "market_shapes": len({
+                (record.event_id, record.market_type, record.market_period,
+                 record.market_line, record.market_variant)
+                for record in records
+            }),
+            "variants": len({
+                (record.market_type, record.market_period, record.market_variant)
+                for record in records
+            }),
+            "selections": len({(record.event_id, record.market_id, record.selection_id) for record in records}),
+            "market_type_counts": dict(sorted(market_type_counts.items())),
+            "detail_requests": detail_requests,
+            "detail_pages_ok": detail_pages_ok,
+            "detail_elapsed_ms": detail_elapsed_ms,
+            "listing_bytes_transferred": listing_bytes,
+            "detail_bytes_transferred": max(0, total_bytes - listing_bytes),
+            "bytes_transferred": total_bytes,
+            "raw_payloads_staged": len(self.raw_payloads),
+            "raw_payload_bytes_staged": self._raw_payload_bytes,
+        }
+        logger.info(
+            "Winamax coverage events=%d markets=%d shapes=%d variants=%d selections=%d "
+            "details=%d/%d detail_ms=%d bytes_listing=%d bytes_details=%d "
+            "raw_payloads=%d raw_bytes=%d market_types=%s",
+            self.last_coverage_metrics["events"], self.last_coverage_metrics["markets"],
+            self.last_coverage_metrics["market_shapes"], self.last_coverage_metrics["variants"],
+            self.last_coverage_metrics["selections"], detail_pages_ok, detail_requests,
+            detail_elapsed_ms, listing_bytes, self.last_coverage_metrics["detail_bytes_transferred"],
+            self.last_coverage_metrics["raw_payloads_staged"],
+            self.last_coverage_metrics["raw_payload_bytes_staged"],
+            json.dumps(self.last_coverage_metrics["market_type_counts"], sort_keys=True),
+        )
 
         return records
-
-    def fetch_event(
-        self,
-        event_id: str,
-        *,
-        market_id: Optional[str] = None,
-        sport: Optional[str] = None,
-        phase: Phase = Phase.PREMATCH,
-    ) -> Optional[List[OddsRecord]]:
-        """Re-consulta quirúrgica d'un partit a Winamax via pàgina de detall (`fetch_text_curl`)."""
-        if not event_id:
-            return None
-        url = EVENT_URL_TEMPLATE.format(match_id=event_id)
-        result = fetch_text_curl(url, timeout=min(12.0, float(self.config.http.curl_timeout_seconds)))
-        if result.error == "http_error" and getattr(result, "status", None) in (404, 410):
-            return []
-        if result.error is not None or not result.text:
-            return None
-        try:
-            state = extract_preloaded_state(result.text)
-        except ParseError:
-            return None
-        match_obj = (state.get("matches") or {}).get(str(event_id))
-        if not match_obj:
-            return []
-        raw_ref = hashlib.sha256(result.text.encode("utf-8", errors="replace")).hexdigest()
-        try:
-            if str(match_obj.get("sportId") or "") == "100000":
-                recs = [
-                    r for r in self.parse_supercuotas(state, raw_ref=raw_ref)
-                    if str(r.event_id) == str(event_id)
-                ]
-            else:
-                recs = self.parse_match_markets(state, match_id=str(event_id), raw_ref=raw_ref)
-        except ParseError:
-            return []
-        skip_other = bool(self.scraper_config.options.get("skip_other", False))
-        return [r for r in recs if not (skip_other and r.market_type == N.MARKET_OTHER and not r.is_boosted)]

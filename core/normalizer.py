@@ -277,34 +277,10 @@ def canonical_market_type(label: Optional[str]) -> str:
 def extract_line(label: Optional[str]) -> Optional[str]:
     """Extreu la línia numèrica d'una etiqueta ('Over 2.5' -> '2.5')."""
     clean = _clean_label(label)
-    match = re.search(r"([+-]?\d+(?:[.,]\d+)?)", clean)
+    match = re.search(r"(-?\d+(?:[.,]\d+)?)", clean)
     if not match:
         return None
-    return canonical_line(match.group(1)) or match.group(1).replace(",", ".")
-
-
-_LINE_NUM_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
-
-
-def canonical_line(raw: object, *, negate: bool = False) -> Optional[str]:
-    """Normalitza línies numèriques ('+4.5' -> '4.5', '2.50' -> '2.5', '-0.0' -> '0.0').
-
-    Si `negate=True`, inverteix el signe (per passar handicaps de la cama AWAY a perspectiva HOME).
-    """
-    if raw is None or isinstance(raw, bool):
-        return None
-    s = str(raw).strip().replace(",", ".")
-    if not _LINE_NUM_RE.match(s):
-        return None
-    val = float(s)
-    if negate:
-        val = -val
-    if abs(val) < 1e-9:
-        return "0.0"
-    formatted = f"{val:.4f}".rstrip("0").rstrip(".")
-    if "." not in formatted:
-        formatted = f"{formatted}.0"
-    return formatted
+    return match.group(1).replace(",", ".")
 
 
 def canonical_selection(label: Optional[str], market_type: str) -> str:
@@ -351,3 +327,28 @@ def canonical_period(label: Optional[str]) -> Optional[str]:
         "2a parte": "2h", "segundo tiempo": "2h", "2nd half": "2h", "2a part": "2h",
     }
     return table.get(clean)
+
+def canonical_line(raw: object, *, negate: bool = False) -> Optional[str]:
+    """Representa una línia decimal sense signe positiu ni zeros redundants."""
+    from decimal import Decimal
+
+    text = str(raw).strip().replace("−", "-").replace(",", ".")
+    if not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", text):
+        return None
+    value = Decimal(text)
+    if not value:
+        return "0.0"
+    if negate:
+        value = value.copy_negate()
+    return format(value, "f").rstrip("0").rstrip(".") if "." in text else format(value, "f")
+
+
+def home_handicap_line(selection, raw, *, label=False):
+    """Indexa amb la línia HOME, a partir de la línia pròpia de la selecció."""
+    if selection not in (SEL_HOME, SEL_AWAY):
+        return None
+    if label:
+        text = str(raw).strip().replace("−", "-").replace(",", ".")
+        match = re.search(r"(?<![\w.])([+\-]\d+(?:\.\d+)?|0(?:\.0+)?)\)?$", text)
+        raw = match[1] if match else None
+    return canonical_line(raw, negate=selection == SEL_AWAY)

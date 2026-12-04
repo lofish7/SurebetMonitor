@@ -1,0 +1,7824 @@
+{
+  "dates": [
+    {
+      "dateTime": "2026-11-24T23:00:00Z",
+      "eventIds": [
+        18477556
+      ]
+    },
+    {
+      "dateTime": "2026-11-25T23:00:00Z",
+      "eventIds": [
+        18160015,
+        18439813,
+        18407372,
+        18314410,
+        18428596,
+        18474515,
+        18476441,
+        18478987,
+        18407371,
+        18479138,
+        18479858,
+        18443281,
+        18474257,
+        18428160,
+        18428165,
+        18428159,
+        18428172,
+        18429521,
+        18406820,
+        18406821,
+        18450909,
+        18429499,
+        18495035,
+        18212307,
+        18402515,
+        18429515,
+        18447608,
+        18378849,
+        18193929,
+        18212309,
+        18402552,
+        18193903,
+        18193904,
+        18193906,
+        18193907,
+        18193908,
+        18193909,
+        18193910,
+        18193911,
+        18193920,
+        18193921,
+        18193922,
+        18193923,
+        18193924,
+        18193925,
+        18193926,
+        18193927,
+        18193928,
+        18193477
+      ]
+    }
+  ],
+  "topSports": [
+    {
+      "id": 66,
+      "name": "Fútbol",
+      "iconName": "soccer",
+      "hasStream": false,
+      "count": 683
+    },
+    {
+      "id": 67,
+      "name": "Baloncesto",
+      "iconName": "basketball",
+      "hasStream": false,
+      "count": 96
+    },
+    {
+      "id": 68,
+      "name": "Tenis",
+      "iconName": "tennis",
+      "hasStream": false,
+      "count": 79
+    },
+    {
+      "id": 77,
+      "name": "Tenis de mesa",
+      "iconName": "table-tennis",
+      "hasStream": false,
+      "count": 188
+    },
+    {
+      "id": 69,
+      "name": "Voleibol",
+      "iconName": "volleyball",
+      "hasStream": false,
+      "count": 102
+    },
+    {
+      "id": 76,
+      "name": "Béisbol",
+      "iconName": "baseball",
+      "hasStream": false,
+      "count": 16
+    },
+    {
+      "id": 70,
+      "name": "Hockey",
+      "iconName": "ice-hockey",
+      "hasStream": false,
+      "count": 220
+    },
+    {
+      "id": -1,
+      "name": "Other",
+      "iconName": "Other",
+      "hasStream": false,
+      "count": 550
+    }
+  ],
+  "headers": [
+    {
+      "typeId": 1,
+      "name": "1x2",
+      "mst": 0,
+      "odds": [
+        {
+          "id": 1,
+          "name": "1"
+        },
+        {
+          "id": 2,
+          "name": "X"
+        },
+        {
+          "id": 3,
+          "name": "2"
+        }
+      ],
+      "headerTemplate": 0,
+      "hideWhenPopular": false
+    },
+    {
+      "typeId": 18,
+      "name": "Total",
+      "mst": 0,
+      "odds": [
+        {
+          "id": 12,
+          "name": "más de"
+        },
+        {
+          "id": 13,
+          "name": "menos de"
+        }
+      ],
+      "specialOdd": {
+        "typeId": 1,
+        "name": "Goles"
+      },
+      "headerTemplate": 0,
+      "hideWhenPopular": false
+    },
+    {
+      "typeId": 29,
+      "name": "Ambos equipos marcan",
+      "mst": 0,
+      "odds": [
+        {
+          "id": 74,
+          "name": "sí"
+        },
+        {
+          "id": 76,
+          "name": "no"
+        }
+      ],
+      "headerTemplate": 0,
+      "hideWhenPopular": false
+    }
+  ],
+  "pageCount": 5,
+  "page": 1,
+  "markets": [
+    {
+      "oddIds": [
+        4873577170,
+        4873577171,
+        4873577172
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1854804631,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4873578361,
+        4873578362
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1854805441,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4873577067,
+        4873577068
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1854804595,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4842727143,
+        4842727144,
+        4842727145
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1844559224,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4842728503,
+        4842728504
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1844559713,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4842726875,
+        4842726876
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1844559166,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4873614435,
+        4873614436,
+        4873614437
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1854818883,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4873615827,
+        4873615828
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1854819377,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4873614205,
+        4873614206
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1854818832,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4859484407,
+        4859484408,
+        4859484409
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1850055678,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4859486067,
+        4859486068
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1850056224,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4859484514,
+        4859484515
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1850055720,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4794027070,
+        4794027071,
+        4794027072
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1828536087,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4794028366,
+        4794028367
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1828536549,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4794026850,
+        4794026851
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1828536041,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4858937684,
+        4858937685,
+        4858937686
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1849824739,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4858938935,
+        4858938936
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1849825099,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4858937464,
+        4858937465
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1849824693,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4868102105,
+        4868102106,
+        4868102107
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1853024460,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4868103688,
+        4868103689
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1853024989,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4868101831,
+        4868101832
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1853024400,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4875974685,
+        4875974686,
+        4875974687
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1855510644,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4875975899,
+        4875975900
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1855511096,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4875974576,
+        4875974577
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1855510621,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4875422956,
+        4875422957,
+        4875422958
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1855375435,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4875424112,
+        4875424113
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1855375911,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4875422841,
+        4875422842
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1855375391,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4859486471,
+        4859486472,
+        4859486473
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1850056345,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4859487911,
+        4859487912
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1850056836,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4859486245,
+        4859486246
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1850056298,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4868104223,
+        4868104224,
+        4868104225
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1853025181,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4868105817,
+        4868105818
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1853025714,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4868103949,
+        4868103950
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1853025122,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4875512654,
+        4875512655,
+        4875512656
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1855385133,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4875513280,
+        4875513281
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1855385369,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4876227685,
+        4876227686
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1855577502,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4867309071,
+        4867309072,
+        4867309073
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1852708967,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4867310732,
+        4867310733
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1852709415,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4867308821,
+        4867308823
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1852708944,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4861361824,
+        4861361825,
+        4861361826
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1850669951,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4861362920,
+        4861362921
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1850670389,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4861361739,
+        4861361740
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1850669932,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4876143616,
+        4876143617,
+        4876143618
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1855557848,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4876144250,
+        4876144251
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1855558092,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4877055437,
+        4877055438
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1855789832,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4872515481,
+        4872515482,
+        4872515483
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1854389086,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4872516868,
+        4872516869
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1854389437,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4877055353,
+        4877055354
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1855789821,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4876140336,
+        4876140337,
+        4876140338
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1855556431,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4876140969,
+        4876140970
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1855556674,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4877748772,
+        4877748773
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1855983259,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4872515616,
+        4872515619,
+        4872515621
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1854389512,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4872516732,
+        4872516734
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1854389755,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4877748715,
+        4877748716
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1855983251,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4872514783,
+        4872514784,
+        4872514785
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1854388918,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4872515417,
+        4872515418
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1854389259,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4877748880,
+        4877748881
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1855983272,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4876617524,
+        4876617525,
+        4876617526
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1855684385,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4876618728,
+        4876618729
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1855685044,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4876617415,
+        4876617416
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1855684344,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4876631586,
+        4876631587,
+        4876631588
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1855689753,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4876632624,
+        4876632625
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1855690587,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4876631481,
+        4876631482
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1855689730,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4876538799,
+        4876538800,
+        4876538801
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1855662249,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4876539882,
+        4876539883
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1855662688,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4876538690,
+        4876538691
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1855662226,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4876716028,
+        4876716029,
+        4876716030
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1855721083,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4876716543,
+        4876716544
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "1.5",
+      "sn": "1.5",
+      "id": 1855721306,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4877870967,
+        4877870968
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1856026496,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4876992480,
+        4876992481,
+        4876992482
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1855773229,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4876993067,
+        4876993068
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1855773456,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4877911180,
+        4877911181
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1856042358,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4745043745,
+        4745043746,
+        4745043747
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1811631088,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4877055550,
+        4877055551
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1855789874,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4830029613,
+        4830029614,
+        4830029615
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1840433998,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4830030949,
+        4830030950
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1840434471,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4830029393,
+        4830029394
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1840433952,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4862538107,
+        4862538108,
+        4862538109
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1851081838,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4862539204,
+        4862539205
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1851082277,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4862538022,
+        4862538023
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1851081819,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4876629296,
+        4876629300,
+        4876629301
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1855688725,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4876631220,
+        4876631222
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1855689669,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4876628973,
+        4876628974
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1855688675,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4819933648,
+        4819933649,
+        4819933650
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1836817849,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4819934987,
+        4819934988
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1836818325,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4819933422,
+        4819933423
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1836817802,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4784861024,
+        4784861025,
+        4784861026
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1824970205,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4784862830,
+        4784862831
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1824970866,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4784861280,
+        4784861281
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1824970299,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4750752804,
+        4750752805,
+        4750752806
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1813760029,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4878715656,
+        4878715657
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1856330401,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4830033707,
+        4830033708,
+        4830033709
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1840435437,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4830035322,
+        4830035323
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1840435903,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4830033487,
+        4830033488
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1840435391,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4784868108,
+        4784868109,
+        4784868110
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1824972101,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4784869481,
+        4784869482
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1824974127,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4784867882,
+        4784867883
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1824972054,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4779687267,
+        4779687268,
+        4779687270
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1823248954,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4779688560,
+        4779688561
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1823249383,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4779686658,
+        4779686659
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1823248874,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4779807437,
+        4779807438,
+        4779807439
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1823293411,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4779808796,
+        4779808797
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1823293898,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4779807153,
+        4779807154
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1823293352,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4779767165,
+        4779767166,
+        4779767167
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1823279932,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4779768538,
+        4779768539
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1823280418,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4779766891,
+        4779766892
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1823279873,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4779695697,
+        4779695698,
+        4779695699
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1823251878,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4779697367,
+        4779697368
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1823252410,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4779696200,
+        4779696201
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1823251989,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4779681776,
+        4779681777,
+        4779681778
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1823247053,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4779683629,
+        4779683630
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1823247576,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4779681992,
+        4779681993
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1823247137,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4779697787,
+        4779697788,
+        4779697789
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1823252550,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4779699140,
+        4779699141
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1823253012,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4779697513,
+        4779697514
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1823252491,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4779690912,
+        4779690913,
+        4779690914
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1823249933,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4779692099,
+        4779692100
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1823250596,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4779690534,
+        4779690535
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1823249755,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4779720041,
+        4779720042,
+        4779720043
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1823261105,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4779720890,
+        4779720891
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1823261521,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4779719767,
+        4779719768
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1823261046,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4784869951,
+        4784869952,
+        4784869953
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1824972502,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4784871282,
+        4784871283
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1824974738,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4784869778,
+        4784869779
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1824972417,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4784863083,
+        4784863084,
+        4784863085
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1824970572,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4784864207,
+        4784864208
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1824971300,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4784862659,
+        4784862661
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1824970469,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4784893046,
+        4784893047,
+        4784893048
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1824977788,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4784894311,
+        4784894312
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1824978715,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4784892813,
+        4784892814
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1824977646,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4784883869,
+        4784883870,
+        4784883871
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1824976299,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4784885437,
+        4784885438
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1824977953,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4784884035,
+        4784884036
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1824976404,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4784875881,
+        4784875882,
+        4784875883
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1824973978,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4784877633,
+        4784877634
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1824975808,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4784875605,
+        4784875606
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1824973813,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4784864529,
+        4784864530,
+        4784864531
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1824971397,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4784865955,
+        4784865956
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1824971904,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4784864405,
+        4784864406
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1824971377,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4784872346,
+        4784872347,
+        4784872348
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1824972899,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4784873749,
+        4784873750
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "2.5",
+      "sn": "2.5",
+      "id": 1824975236,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4784872232,
+        4784872233
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1824972678,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4784873925,
+        4784873926,
+        4784873927
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1824973720,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4784875471,
+        4784875472
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1824975494,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4784873992,
+        4784873993
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1824973830,
+      "name": "Ambos equipos marcan"
+    },
+    {
+      "oddIds": [
+        4856436822,
+        4856436823,
+        4856436824
+      ],
+      "typeId": 1,
+      "sportMarketId": 70472,
+      "id": 1848827594,
+      "name": "1x2"
+    },
+    {
+      "oddIds": [
+        4856438140,
+        4856438141
+      ],
+      "typeId": 18,
+      "sportMarketId": 70520,
+      "sv": "3.5",
+      "sn": "3.5",
+      "id": 1848828619,
+      "name": "Total"
+    },
+    {
+      "oddIds": [
+        4856436763,
+        4856436764
+      ],
+      "typeId": 29,
+      "sportMarketId": 70545,
+      "id": 1848827582,
+      "name": "Ambos equipos marcan"
+    }
+  ],
+  "odds": [
+    {
+      "typeId": 1,
+      "price": 2.1429,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 61692,
+      "isDBB": true,
+      "id": 4873577170,
+      "name": "Deportivo Tachira"
+    },
+    {
+      "typeId": 2,
+      "price": 3.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4873577171,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 3.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 57066,
+      "isDBB": true,
+      "id": 4873577172,
+      "name": "Carabobo"
+    },
+    {
+      "typeId": 12,
+      "price": 2.1,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4873578361,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.6364,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4873578362,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.8572,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4873577067,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.8182,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4873577068,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 2.5455,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 47392,
+      "isDBB": true,
+      "id": 4842727143,
+      "name": "Atlético-MG"
+    },
+    {
+      "typeId": 2,
+      "price": 3.1429,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4842727144,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 2.5715,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 52540,
+      "isDBB": true,
+      "id": 4842727145,
+      "name": "Corinthians"
+    },
+    {
+      "typeId": 12,
+      "price": 2.1,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4842728503,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.7,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4842728504,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.85,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4842726875,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.8889,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4842726876,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 2.2858,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 60371,
+      "isDBB": true,
+      "id": 4873614435,
+      "name": "Real Potosi"
+    },
+    {
+      "typeId": 2,
+      "price": 3.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4873614436,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 2.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 44238,
+      "isDBB": true,
+      "id": 4873614437,
+      "name": "Always Ready"
+    },
+    {
+      "typeId": 12,
+      "price": 1.5715,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4873615827,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.2,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4873615828,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.48,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4873614205,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.4,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4873614206,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 2.1429,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 50666,
+      "isDBB": true,
+      "id": 4859484407,
+      "name": "Independiente Santa Fe"
+    },
+    {
+      "typeId": 2,
+      "price": 3.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4859484408,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 3.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 57514,
+      "isDBB": true,
+      "id": 4859484409,
+      "name": "Once Caldas"
+    },
+    {
+      "typeId": 12,
+      "price": 2.4,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4859486067,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.5295,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4859486068,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 2.05,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4859484514,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.6924,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4859484515,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.4706,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 46821,
+      "isDBB": true,
+      "id": 4794027070,
+      "name": "Boca Juniors"
+    },
+    {
+      "typeId": 2,
+      "price": 3.8,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4794027071,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 6.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 63732,
+      "isDBB": true,
+      "id": 4794027072,
+      "name": "Independiente Rivadavia"
+    },
+    {
+      "typeId": 12,
+      "price": 2.05,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4794028366,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.7143,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4794028367,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 2.2,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4794026850,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.6,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4794026851,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 2.8334,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 59598,
+      "isDBB": true,
+      "id": 4858937684,
+      "name": "Barcelona Guayaquil"
+    },
+    {
+      "typeId": 2,
+      "price": 3.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4858937685,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 2.4286,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 61516,
+      "isDBB": true,
+      "id": 4858937686,
+      "name": "Independiente del Valle"
+    },
+    {
+      "typeId": 12,
+      "price": 2.05,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4858938935,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.7143,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4858938936,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.7858,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4858937464,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.9231,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4858937465,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.4,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 47209,
+      "isDBB": true,
+      "id": 4868102105,
+      "name": "Deportivo Toluca"
+    },
+    {
+      "typeId": 2,
+      "price": 4.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4868102106,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 5.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 46433,
+      "isDBB": true,
+      "id": 4868102107,
+      "name": "Atlas"
+    },
+    {
+      "typeId": 12,
+      "price": 2.1667,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4868103688,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.6667,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4868103689,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.6471,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4868101831,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.1429,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4868101832,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.7778,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 59542,
+      "isDBB": true,
+      "id": 4875974685,
+      "name": "Managua"
+    },
+    {
+      "typeId": 2,
+      "price": 3.6667,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4875974686,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 3.8,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 59549,
+      "isDBB": true,
+      "id": 4875974687,
+      "name": "Walter Ferretti"
+    },
+    {
+      "typeId": 12,
+      "price": 2.2,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4875975899,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.5715,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4875975900,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4875974576,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.375,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4875974577,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.1112,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 59544,
+      "isDBB": true,
+      "id": 4875422956,
+      "name": "Real Esteli"
+    },
+    {
+      "typeId": 2,
+      "price": 7.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4875422957,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 15.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 126234,
+      "isDBB": true,
+      "id": 4875422958,
+      "name": "Rancho Santana FC"
+    },
+    {
+      "typeId": 12,
+      "price": 1.7778,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4875424112,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.9,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4875424113,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 2.05,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4875422841,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.6667,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4875422842,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.76,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 47393,
+      "isDBB": true,
+      "id": 4859486471,
+      "name": "Atlético Nacional"
+    },
+    {
+      "typeId": 2,
+      "price": 3.4,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4859486472,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 4.2,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 57680,
+      "isDBB": true,
+      "id": 4859486473,
+      "name": "Independiente Medellin"
+    },
+    {
+      "typeId": 12,
+      "price": 2.0,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4859487911,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.75,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4859487912,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.8889,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4859486245,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.8182,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4859486246,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 2.125,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 46415,
+      "isDBB": true,
+      "id": 4868104223,
+      "name": "Monterrey"
+    },
+    {
+      "typeId": 2,
+      "price": 3.25,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4868104224,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 3.1,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 46417,
+      "isDBB": true,
+      "id": 4868104225,
+      "name": "America"
+    },
+    {
+      "typeId": 12,
+      "price": 1.9412,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4868105817,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.8462,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4868105818,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4868103949,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4868103950,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 3.4,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 112902,
+      "isDBB": true,
+      "id": 4875512654,
+      "name": "AC Taipei"
+    },
+    {
+      "typeId": 2,
+      "price": 3.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4875512655,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 1.9334,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 81512,
+      "isDBB": true,
+      "id": 4875512656,
+      "name": "Hang Yuen"
+    },
+    {
+      "typeId": 12,
+      "price": 1.75,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4875513280,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.9231,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4875513281,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.6471,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876227685,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.05,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876227686,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 2.05,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 66325,
+      "isDBB": true,
+      "id": 4867309071,
+      "name": "South Melbourne"
+    },
+    {
+      "typeId": 2,
+      "price": 3.4,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4867309072,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 3.1429,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 54061,
+      "isDBB": true,
+      "id": 4867309073,
+      "name": "Oakleigh Cannons"
+    },
+    {
+      "typeId": 12,
+      "price": 1.6364,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4867310732,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.1,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4867310733,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.5556,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4867308821,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.2223,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4867308823,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 2.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 72621,
+      "isDBB": true,
+      "id": 4861361824,
+      "name": "Pusamania Borneo"
+    },
+    {
+      "typeId": 2,
+      "price": 3.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4861361825,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 3.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 72857,
+      "isDBB": true,
+      "id": 4861361826,
+      "name": "Persita Tangerang"
+    },
+    {
+      "typeId": 12,
+      "price": 1.7778,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4861362920,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.9,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4861362921,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.6667,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4861361739,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.05,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4861361740,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.6,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 73006,
+      "isDBB": true,
+      "id": 4876143616,
+      "name": "Kuching FA"
+    },
+    {
+      "typeId": 2,
+      "price": 3.8,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876143617,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 4.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 73032,
+      "isDBB": true,
+      "id": 4876143618,
+      "name": "Phnom Penh Galaxy FC"
+    },
+    {
+      "typeId": 12,
+      "price": 1.6667,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876144250,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.05,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876144251,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.68,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877055437,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.96,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877055438,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 7.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 57828,
+      "isDBB": true,
+      "id": 4872515481,
+      "name": "Tampines Rovers"
+    },
+    {
+      "typeId": 2,
+      "price": 4.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4872515482,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 1.32,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 59444,
+      "isDBB": true,
+      "id": 4872515483,
+      "name": "Shanghai Shenhua"
+    },
+    {
+      "typeId": 12,
+      "price": 2.1,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4872516868,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.6364,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4872516869,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.68,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877055353,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.96,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877055354,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 3.8,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 70077,
+      "isDBB": true,
+      "id": 4876140336,
+      "name": "Svay Rieng"
+    },
+    {
+      "typeId": 2,
+      "price": 3.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876140337,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 1.8182,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 62338,
+      "isDBB": true,
+      "id": 4876140338,
+      "name": "Machida Zelvia"
+    },
+    {
+      "typeId": 12,
+      "price": 1.875,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876140969,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.8,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876140970,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.7778,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877748772,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.8667,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877748773,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 7.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 50690,
+      "isDBB": true,
+      "id": 4872515616,
+      "name": "Wofoo Tai Po"
+    },
+    {
+      "typeId": 2,
+      "price": 5.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4872515619,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 1.32,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 46241,
+      "isDBB": true,
+      "id": 4872515621,
+      "name": "Adelaide United"
+    },
+    {
+      "typeId": 12,
+      "price": 2.0,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4872516732,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.7,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4872516734,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.6471,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877748715,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.05,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877748716,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 2.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 59562,
+      "isDBB": true,
+      "id": 4872514783,
+      "name": "BG Pathum United FC"
+    },
+    {
+      "typeId": 2,
+      "price": 3.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4872514784,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 2.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 63544,
+      "isDBB": true,
+      "id": 4872514785,
+      "name": "Lion City Sailors FC"
+    },
+    {
+      "typeId": 12,
+      "price": 1.6,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4872515417,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.1429,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4872515418,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877748880,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.3,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877748881,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.6364,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 2455151,
+      "isDBB": true,
+      "id": 4876617524,
+      "name": "Sahl Houran"
+    },
+    {
+      "typeId": 2,
+      "price": 3.6,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876617525,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 4.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 156844,
+      "isDBB": true,
+      "id": 4876617526,
+      "name": "AL Hashemeya"
+    },
+    {
+      "typeId": 12,
+      "price": 1.7143,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876618728,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.96,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876618729,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.7334,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876617415,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.95,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876617416,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 2.4,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 117929,
+      "isDBB": true,
+      "id": 4876631586,
+      "name": "Sama AL Sarhan"
+    },
+    {
+      "typeId": 2,
+      "price": 3.1429,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876631587,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 2.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 63128,
+      "isDBB": true,
+      "id": 4876631588,
+      "name": "Al Ahli Jordan"
+    },
+    {
+      "typeId": 12,
+      "price": 2.2,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876632624,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.5715,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876632625,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.9231,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876631481,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.76,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876631482,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.32,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 63126,
+      "isDBB": true,
+      "id": 4876538799,
+      "name": "Al Sareeh"
+    },
+    {
+      "typeId": 2,
+      "price": 4.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876538800,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 7.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 63127,
+      "isDBB": true,
+      "id": 4876538801,
+      "name": "Al Aqaba"
+    },
+    {
+      "typeId": 12,
+      "price": 2.1429,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876539882,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.6,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876539883,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.7334,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876538690,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.95,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876538691,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.5556,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 239930,
+      "isDBB": true,
+      "id": 4876716028,
+      "name": "Chador Malu Yazd"
+    },
+    {
+      "typeId": 2,
+      "price": 3.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876716029,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 6.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 73315,
+      "isDBB": true,
+      "id": 4876716030,
+      "name": "Mes Shahr-e Babak"
+    },
+    {
+      "typeId": 12,
+      "price": 1.5715,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876716543,
+      "name": "Más de 1.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.2,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876716544,
+      "name": "Menos de 1.5"
+    },
+    {
+      "typeId": 74,
+      "price": 2.7143,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877870967,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.375,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877870968,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.68,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 458280,
+      "isDBB": true,
+      "id": 4876992480,
+      "name": "Dja Sports (F)"
+    },
+    {
+      "typeId": 2,
+      "price": 3.4,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876992481,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 4.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 455611,
+      "isDBB": true,
+      "id": 4876992482,
+      "name": "Ita Mbong (F)"
+    },
+    {
+      "typeId": 12,
+      "price": 1.9231,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876993067,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.75,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876993068,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.875,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877911180,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.76,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877911181,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 4.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 47817,
+      "isDBB": true,
+      "id": 4745043745,
+      "name": "Orenburg"
+    },
+    {
+      "typeId": 2,
+      "price": 3.6667,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4745043746,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 1.7334,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43850,
+      "isDBB": true,
+      "id": 4745043747,
+      "name": "Spartak Moscow"
+    },
+    {
+      "typeId": 12,
+      "price": 1.6364,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877055550,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.05,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4877055551,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 1,
+      "price": 2.0834,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 50700,
+      "isDBB": true,
+      "id": 4830029613,
+      "name": "Al Fateh SC"
+    },
+    {
+      "typeId": 2,
+      "price": 3.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4830029614,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 3.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 122852,
+      "isDBB": true,
+      "id": 4830029615,
+      "name": "Al-Riyadh SC"
+    },
+    {
+      "typeId": 12,
+      "price": 1.7143,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4830030949,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.05,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4830030950,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.6364,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4830029393,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.1429,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4830029394,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 3.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 62706,
+      "isDBB": true,
+      "id": 4862538107,
+      "name": "Acs Unu Fotbal Club Gloria"
+    },
+    {
+      "typeId": 2,
+      "price": 3.1,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4862538108,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 2.25,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 112517,
+      "isDBB": true,
+      "id": 4862538109,
+      "name": "Slatina"
+    },
+    {
+      "typeId": 12,
+      "price": 1.9231,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4862539204,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.76,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4862539205,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.7143,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4862538022,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.96,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4862538023,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 2.4546,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 117922,
+      "isDBB": true,
+      "id": 4876629296,
+      "name": "Al Baqaa"
+    },
+    {
+      "typeId": 2,
+      "price": 3.1429,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876629300,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 2.6667,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 66083,
+      "isDBB": true,
+      "id": 4876629301,
+      "name": "Al Jazeera Amman"
+    },
+    {
+      "typeId": 12,
+      "price": 1.8462,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876631220,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.8182,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876631222,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.6667,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876628973,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.05,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4876628974,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 3.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 50721,
+      "isDBB": true,
+      "id": 4819933648,
+      "name": "Abha"
+    },
+    {
+      "typeId": 2,
+      "price": 3.6,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4819933649,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 1.8,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 50723,
+      "isDBB": true,
+      "id": 4819933650,
+      "name": "AL Shabab FC"
+    },
+    {
+      "typeId": 12,
+      "price": 1.6667,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4819934987,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.1429,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4819934988,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.6,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4819933422,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.2,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4819933423,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 2.05,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43888,
+      "isDBB": true,
+      "id": 4784861024,
+      "name": "Kairat Almaty"
+    },
+    {
+      "typeId": 2,
+      "price": 3.4,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784861025,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 3.25,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 48161,
+      "isDBB": true,
+      "id": 4784861026,
+      "name": "Mjällby"
+    },
+    {
+      "typeId": 12,
+      "price": 1.8462,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784862830,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.9,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784862831,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.7,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784861280,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.05,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784861281,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.4,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 47794,
+      "isDBB": true,
+      "id": 4750752804,
+      "name": "Dinamo Moscow"
+    },
+    {
+      "typeId": 2,
+      "price": 4.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4750752805,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 6.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 47796,
+      "isDBB": true,
+      "id": 4750752806,
+      "name": "Fakel Voronezh"
+    },
+    {
+      "typeId": 12,
+      "price": 1.6667,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4878715656,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.0,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4878715657,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 1,
+      "price": 3.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 50722,
+      "isDBB": true,
+      "id": 4830033707,
+      "name": "Al Faisaly FC"
+    },
+    {
+      "typeId": 2,
+      "price": 3.6,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4830033708,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 1.8667,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 3509310,
+      "isDBB": true,
+      "id": 4830033709,
+      "name": "Al Diriyah"
+    },
+    {
+      "typeId": 12,
+      "price": 1.75,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4830035322,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.0,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4830035323,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.68,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4830033487,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.0834,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4830033488,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 5.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 46066,
+      "isDBB": true,
+      "id": 4784868108,
+      "name": "Hearts"
+    },
+    {
+      "typeId": 2,
+      "price": 4.2,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784868109,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 1.5385,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43674,
+      "isDBB": true,
+      "id": 4784868110,
+      "name": "Monaco"
+    },
+    {
+      "typeId": 12,
+      "price": 2.3,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784869481,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.5715,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784869482,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.6,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784867882,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.1667,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784867883,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.375,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43672,
+      "isDBB": true,
+      "id": 4779687267,
+      "name": "Marseille"
+    },
+    {
+      "typeId": 2,
+      "price": 5.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779687268,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 7.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43869,
+      "isDBB": true,
+      "id": 4779687270,
+      "name": "Levski Sofía"
+    },
+    {
+      "typeId": 12,
+      "price": 1.6,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779688560,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.3,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779688561,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.8889,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779686658,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.8572,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779686659,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 3.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43606,
+      "isDBB": true,
+      "id": 4779807437,
+      "name": "Celta"
+    },
+    {
+      "typeId": 2,
+      "price": 3.4,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779807438,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 2.0834,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43696,
+      "isDBB": true,
+      "id": 4779807439,
+      "name": "Bournemouth"
+    },
+    {
+      "typeId": 12,
+      "price": 1.9,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779808796,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.875,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779808797,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779807153,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779807154,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 5.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43778,
+      "isDBB": true,
+      "id": 4779767165,
+      "name": "FC Viktoria Plzen"
+    },
+    {
+      "typeId": 2,
+      "price": 4.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779767166,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 1.48,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43756,
+      "isDBB": true,
+      "id": 4779767167,
+      "name": "Benfica"
+    },
+    {
+      "typeId": 12,
+      "price": 2.05,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779768538,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.75,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779768539,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.5556,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779766891,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779766892,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 2.8,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43748,
+      "isDBB": true,
+      "id": 4779695697,
+      "name": "Olympiacos"
+    },
+    {
+      "typeId": 2,
+      "price": 3.4,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779695698,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 2.4546,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43645,
+      "isDBB": true,
+      "id": 4779695699,
+      "name": "AC Milan"
+    },
+    {
+      "typeId": 12,
+      "price": 1.8,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779697367,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.96,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779697368,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.6471,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779696200,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.1429,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779696201,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.1539,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43754,
+      "isDBB": true,
+      "id": 4779681776,
+      "name": "FC Salzburgo"
+    },
+    {
+      "typeId": 2,
+      "price": 8.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779681777,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 15.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43804,
+      "isDBB": true,
+      "id": 4779681778,
+      "name": "Ararat-Armenia"
+    },
+    {
+      "typeId": 12,
+      "price": 1.7778,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779683629,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.05,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779683630,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.9,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779681992,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.8462,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779681993,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.35,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 47293,
+      "isDBB": true,
+      "id": 4779697787,
+      "name": "Union Saint-Gilloise"
+    },
+    {
+      "typeId": 2,
+      "price": 5.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779697788,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 7.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 47748,
+      "isDBB": true,
+      "id": 4779697789,
+      "name": "Lech Poznan"
+    },
+    {
+      "typeId": 12,
+      "price": 2.05,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779699140,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.75,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779699141,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.6667,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779697513,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.125,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779697514,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 4.25,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43751,
+      "isDBB": true,
+      "id": 4779690912,
+      "name": "GNK Dinamo"
+    },
+    {
+      "typeId": 2,
+      "price": 4.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779690913,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 1.68,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43732,
+      "isDBB": true,
+      "id": 4779690914,
+      "name": "Bayer Leverkusen"
+    },
+    {
+      "typeId": 12,
+      "price": 2.1,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779692099,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.7,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779692100,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779690534,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779690535,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.2308,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43744,
+      "isDBB": true,
+      "id": 4779720041,
+      "name": "Besiktas"
+    },
+    {
+      "typeId": 2,
+      "price": 6.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779720042,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 11.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43896,
+      "isDBB": true,
+      "id": 4779720043,
+      "name": "Hapoel Beer Sheva FC"
+    },
+    {
+      "typeId": 12,
+      "price": 1.875,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779720890,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.875,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779720891,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.76,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779719767,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4779719768,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 3.4,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43939,
+      "isDBB": true,
+      "id": 4784869951,
+      "name": "FK Kauno Zalgiris"
+    },
+    {
+      "typeId": 2,
+      "price": 3.1429,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784869952,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 2.1,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43802,
+      "isDBB": true,
+      "id": 4784869953,
+      "name": "Riga FC"
+    },
+    {
+      "typeId": 12,
+      "price": 1.9,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784871282,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.8462,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784871283,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.7143,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784869778,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.05,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784869779,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 3.2,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43844,
+      "isDBB": true,
+      "id": 4784863083,
+      "name": "FK Jablonec"
+    },
+    {
+      "typeId": 2,
+      "price": 3.6,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784863084,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 2.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43811,
+      "isDBB": true,
+      "id": 4784863085,
+      "name": "Lugano"
+    },
+    {
+      "typeId": 12,
+      "price": 1.7143,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784864207,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.05,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784864208,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.6364,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784862659,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.125,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784862661,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.5295,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 46812,
+      "isDBB": true,
+      "id": 4784893046,
+      "name": "Egnatia"
+    },
+    {
+      "typeId": 2,
+      "price": 4.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784893047,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 5.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43801,
+      "isDBB": true,
+      "id": 4784893048,
+      "name": "Lincoln Red Imps FC"
+    },
+    {
+      "typeId": 12,
+      "price": 1.6,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784894311,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.25,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784894312,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.68,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784892813,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.05,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784892814,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.1539,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43758,
+      "isDBB": true,
+      "id": 4784883869,
+      "name": "Ajax"
+    },
+    {
+      "typeId": 2,
+      "price": 7.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784883870,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 11.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43859,
+      "isDBB": true,
+      "id": 4784883871,
+      "name": "FC Thun"
+    },
+    {
+      "typeId": 12,
+      "price": 1.6,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784885437,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.25,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784885438,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.6364,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784884035,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.125,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784884036,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 2.0834,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43827,
+      "isDBB": true,
+      "id": 4784875881,
+      "name": "Brann"
+    },
+    {
+      "typeId": 2,
+      "price": 3.75,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784875882,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 2.9,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 46710,
+      "isDBB": true,
+      "id": 4784875883,
+      "name": "AGF Aarhus"
+    },
+    {
+      "typeId": 12,
+      "price": 2.1429,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784877633,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.6667,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784877634,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.4286,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784875605,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.625,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784875606,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 6.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43800,
+      "isDBB": true,
+      "id": 4784864529,
+      "name": "FC Iberia 1999"
+    },
+    {
+      "typeId": 2,
+      "price": 4.2,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784864530,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 1.4286,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43615,
+      "isDBB": true,
+      "id": 4784864531,
+      "name": "Getafe"
+    },
+    {
+      "typeId": 12,
+      "price": 2.0,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784865955,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.75,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784865956,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 2.2,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784864405,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.6,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784864406,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 3.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 46333,
+      "isDBB": true,
+      "id": 4784872346,
+      "name": "Pafos FC"
+    },
+    {
+      "typeId": 2,
+      "price": 3.4,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784872347,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 2.1667,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43830,
+      "isDBB": true,
+      "id": 4784872348,
+      "name": "FC Midtjylland"
+    },
+    {
+      "typeId": 12,
+      "price": 1.5715,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784873749,
+      "name": "Más de 2.5"
+    },
+    {
+      "typeId": 13,
+      "price": 2.3,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784873750,
+      "name": "Menos de 2.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.5,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784872232,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.4286,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784872233,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.1,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43693,
+      "isDBB": true,
+      "id": 4784873925,
+      "name": "Brighton"
+    },
+    {
+      "typeId": 2,
+      "price": 8.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784873926,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 18.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43940,
+      "isDBB": true,
+      "id": 4784873927,
+      "name": "U Craiova"
+    },
+    {
+      "typeId": 12,
+      "price": 1.9412,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784875471,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.8,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784875472,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 2.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784873992,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 1.5385,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4784873993,
+      "name": "No"
+    },
+    {
+      "typeId": 1,
+      "price": 1.7143,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 46709,
+      "isDBB": true,
+      "id": 4856436822,
+      "name": "Aalborg BK"
+    },
+    {
+      "typeId": 2,
+      "price": 3.8,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4856436823,
+      "name": "Empate"
+    },
+    {
+      "typeId": 3,
+      "price": 4.0,
+      "isMB": false,
+      "oddStatus": 0,
+      "competitorId": 43829,
+      "isDBB": true,
+      "id": 4856436824,
+      "name": "Esbjerg FB"
+    },
+    {
+      "typeId": 12,
+      "price": 2.2,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4856438140,
+      "name": "Más de 3.5"
+    },
+    {
+      "typeId": 13,
+      "price": 1.5715,
+      "isMB": true,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4856438141,
+      "name": "Menos de 3.5"
+    },
+    {
+      "typeId": 74,
+      "price": 1.52,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4856436763,
+      "name": "Sí"
+    },
+    {
+      "typeId": 76,
+      "price": 2.3334,
+      "isMB": false,
+      "oddStatus": 0,
+      "isDBB": true,
+      "id": 4856436764,
+      "name": "No"
+    }
+  ],
+  "events": [
+    {
+      "marketIds": [
+        1854804631,
+        1854805441,
+        1854804595
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 908,
+      "hasStream": false,
+      "extId": "fp32_ar:match:749970",
+      "sc": 1192,
+      "mc": 121,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        61692,
+        57066
+      ],
+      "sportId": 66,
+      "catId": 847,
+      "champId": 7562,
+      "status": 0,
+      "startDate": "2026-11-25T22:30:00Z",
+      "id": 18477556,
+      "name": "Deportivo Tachira vs. Carabobo"
+    },
+    {
+      "marketIds": [
+        1844559224,
+        1844559713,
+        1844559166
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 5
+        },
+        {
+          "type": 6
+        }
+      ],
+      "code": 4898,
+      "hasStream": false,
+      "extId": "fp32_ar:match:712222",
+      "sc": 14582,
+      "mc": 409,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        47392,
+        52540
+      ],
+      "sportId": 66,
+      "catId": 593,
+      "champId": 11318,
+      "status": 0,
+      "startDate": "2026-11-25T23:00:00Z",
+      "id": 18160015,
+      "name": "Atlético-MG vs. Corinthians"
+    },
+    {
+      "marketIds": [
+        1854818883,
+        1854819377,
+        1854818832
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 1541,
+      "hasStream": false,
+      "extId": "fp32_ar:match:746428",
+      "sc": 1578,
+      "mc": 185,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        60371,
+        44238
+      ],
+      "sportId": 66,
+      "catId": 518,
+      "champId": 40282,
+      "status": 0,
+      "startDate": "2026-11-25T23:00:00Z",
+      "id": 18439813,
+      "name": "Real Potosi vs. Always Ready"
+    },
+    {
+      "marketIds": [
+        1850055678,
+        1850056224,
+        1850055720
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 3011,
+      "hasStream": false,
+      "extId": "fp32_ar:match:746007",
+      "sc": 5834,
+      "mc": 286,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        50666,
+        57514
+      ],
+      "sportId": 66,
+      "catId": 797,
+      "champId": 3857,
+      "status": 0,
+      "startDate": "2026-11-25T23:20:00Z",
+      "id": 18407372,
+      "name": "Independiente Santa Fe vs. Once Caldas"
+    },
+    {
+      "marketIds": [
+        1828536087,
+        1828536549,
+        1828536041
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 5
+        },
+        {
+          "type": 6
+        }
+      ],
+      "code": 4949,
+      "hasStream": false,
+      "extId": "fp32_ar:match:732043",
+      "sc": 12141,
+      "mc": 357,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        46821,
+        63732
+      ],
+      "sportId": 66,
+      "catId": 574,
+      "champId": 3075,
+      "status": 0,
+      "startDate": "2026-11-26T00:00:00Z",
+      "id": 18314410,
+      "name": "Boca Juniors vs. Independiente Rivadavia"
+    },
+    {
+      "marketIds": [
+        1849824739,
+        1849825099,
+        1849824693
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 6364,
+      "hasStream": false,
+      "extId": "fp32_ar:match:746018",
+      "sc": 6469,
+      "mc": 270,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        59598,
+        61516
+      ],
+      "sportId": 66,
+      "catId": 852,
+      "champId": 4564,
+      "status": 0,
+      "startDate": "2026-11-26T00:00:00Z",
+      "id": 18428596,
+      "name": "Barcelona Guayaquil vs. Independiente del Valle"
+    },
+    {
+      "marketIds": [
+        1853024460,
+        1853024989,
+        1853024400
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 4556,
+      "hasStream": false,
+      "extId": "fp32_ar:match:750248",
+      "sc": 9345,
+      "mc": 402,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        47209,
+        46433
+      ],
+      "sportId": 66,
+      "catId": 560,
+      "champId": 10009,
+      "status": 0,
+      "startDate": "2026-11-26T01:00:00Z",
+      "id": 18478987,
+      "name": "Deportivo Toluca vs. Atlas"
+    },
+    {
+      "marketIds": [
+        1855510644,
+        1855511096,
+        1855510621
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 1413,
+      "hasStream": false,
+      "extId": "fp32_ar:match:751676",
+      "sc": 1255,
+      "mc": 121,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        59542,
+        59549
+      ],
+      "sportId": 66,
+      "catId": 808,
+      "champId": 3988,
+      "status": 0,
+      "startDate": "2026-11-26T01:00:00Z",
+      "id": 18476441,
+      "name": "Managua vs. Walter Ferretti"
+    },
+    {
+      "marketIds": [
+        1855375435,
+        1855375911,
+        1855375391
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 4047,
+      "hasStream": false,
+      "extId": "fp32_ar:match:751635",
+      "sc": 1229,
+      "mc": 118,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        59544,
+        126234
+      ],
+      "sportId": 66,
+      "catId": 808,
+      "champId": 3988,
+      "status": 0,
+      "startDate": "2026-11-26T01:00:00Z",
+      "id": 18474515,
+      "name": "Real Esteli vs. Rancho Santana FC"
+    },
+    {
+      "marketIds": [
+        1850056345,
+        1850056836,
+        1850056298
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 2983,
+      "hasStream": false,
+      "extId": "fp32_ar:match:747096",
+      "sc": 6562,
+      "mc": 287,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        47393,
+        57680
+      ],
+      "sportId": 66,
+      "catId": 797,
+      "champId": 3857,
+      "status": 0,
+      "startDate": "2026-11-26T01:30:00Z",
+      "id": 18407371,
+      "name": "Atlético Nacional vs. Independiente Medellin"
+    },
+    {
+      "marketIds": [
+        1853025181,
+        1853025714,
+        1853025122
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 5749,
+      "hasStream": false,
+      "extId": "fp32_ar:match:750249",
+      "sc": 8639,
+      "mc": 402,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        46415,
+        46417
+      ],
+      "sportId": 66,
+      "catId": 560,
+      "champId": 10009,
+      "status": 0,
+      "startDate": "2026-11-26T03:10:00Z",
+      "id": 18479138,
+      "name": "Monterrey vs. America"
+    },
+    {
+      "marketIds": [
+        1855385133,
+        1855385369,
+        1855577502
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 5379,
+      "hasStream": false,
+      "extId": "fp32_ar:match:751650",
+      "sc": 856,
+      "mc": 71,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": false,
+      "competitorIds": [
+        112902,
+        81512
+      ],
+      "sportId": 66,
+      "catId": 1243,
+      "champId": 10707,
+      "status": 0,
+      "startDate": "2026-11-26T07:00:00Z",
+      "id": 18479858,
+      "name": "AC Taipei vs. Hang Yuen"
+    },
+    {
+      "marketIds": [
+        1852708967,
+        1852709415,
+        1852708944
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 7296,
+      "hasStream": false,
+      "extId": "fp32_ar:match:749264",
+      "sc": 1430,
+      "mc": 140,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        66325,
+        54061
+      ],
+      "sportId": 66,
+      "catId": 550,
+      "champId": 57352,
+      "status": 0,
+      "startDate": "2026-11-26T08:30:00Z",
+      "id": 18474257,
+      "name": "South Melbourne vs. Oakleigh Cannons"
+    },
+    {
+      "marketIds": [
+        1850669951,
+        1850670389,
+        1850669932
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 6363,
+      "hasStream": false,
+      "extId": "fp32_ar:match:748711",
+      "sc": 1313,
+      "mc": 123,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        72621,
+        72857
+      ],
+      "sportId": 66,
+      "catId": 902,
+      "champId": 4927,
+      "status": 0,
+      "startDate": "2026-11-26T08:30:00Z",
+      "id": 18443281,
+      "name": "Pusamania Borneo vs. Persita Tangerang"
+    },
+    {
+      "marketIds": [
+        1855557848,
+        1855558092,
+        1855789832
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 3373,
+      "hasStream": false,
+      "extId": "fp32_ar:match:751697",
+      "sc": 1103,
+      "mc": 95,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        73006,
+        73032
+      ],
+      "sportId": 66,
+      "catId": 1131,
+      "champId": 3972,
+      "status": 0,
+      "startDate": "2026-11-26T10:00:00Z",
+      "id": 18428160,
+      "name": "Kuching FA vs. Phnom Penh Galaxy FC"
+    },
+    {
+      "marketIds": [
+        1854389086,
+        1854389437,
+        1855789821
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 7196,
+      "hasStream": false,
+      "extId": "fp32_ar:match:751111",
+      "sc": 1099,
+      "mc": 93,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        57828,
+        59444
+      ],
+      "sportId": 66,
+      "catId": 1131,
+      "champId": 3972,
+      "status": 0,
+      "startDate": "2026-11-26T10:00:00Z",
+      "id": 18428165,
+      "name": "Tampines Rovers vs. Shanghai Shenhua"
+    },
+    {
+      "marketIds": [
+        1855556431,
+        1855556674,
+        1855983259
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 1698,
+      "hasStream": false,
+      "extId": "fp32_ar:match:751695",
+      "sc": 1064,
+      "mc": 93,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        70077,
+        62338
+      ],
+      "sportId": 66,
+      "catId": 1131,
+      "champId": 3972,
+      "status": 0,
+      "startDate": "2026-11-26T12:15:00Z",
+      "id": 18428172,
+      "name": "Svay Rieng vs. Machida Zelvia"
+    },
+    {
+      "marketIds": [
+        1854389512,
+        1854389755,
+        1855983251
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 393,
+      "hasStream": false,
+      "extId": "fp32_ar:match:751112",
+      "sc": 1100,
+      "mc": 93,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        50690,
+        46241
+      ],
+      "sportId": 66,
+      "catId": 1131,
+      "champId": 3972,
+      "status": 0,
+      "startDate": "2026-11-26T12:15:00Z",
+      "id": 18429521,
+      "name": "Wofoo Tai Po vs. Adelaide United"
+    },
+    {
+      "marketIds": [
+        1854388918,
+        1854389259,
+        1855983272
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 108,
+      "hasStream": false,
+      "extId": "fp32_ar:match:751113",
+      "sc": 1112,
+      "mc": 95,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        59562,
+        63544
+      ],
+      "sportId": 66,
+      "catId": 1131,
+      "champId": 3972,
+      "status": 0,
+      "startDate": "2026-11-26T12:15:00Z",
+      "id": 18428159,
+      "name": "BG Pathum United FC vs. Lion City Sailors FC"
+    },
+    {
+      "marketIds": [
+        1855684385,
+        1855685044,
+        1855684344
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 3576,
+      "hasStream": false,
+      "extId": "fp32_ar:match:751765",
+      "sc": 1307,
+      "mc": 120,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": false,
+      "competitorIds": [
+        2455151,
+        156844
+      ],
+      "sportId": 66,
+      "catId": 845,
+      "champId": 9693,
+      "status": 0,
+      "startDate": "2026-11-26T12:30:00Z",
+      "id": 18406820,
+      "name": "Sahl Houran vs. AL Hashemeya"
+    },
+    {
+      "marketIds": [
+        1855689753,
+        1855690587,
+        1855689730
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 359,
+      "hasStream": false,
+      "extId": "fp32_ar:match:751767",
+      "sc": 1290,
+      "mc": 118,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": false,
+      "competitorIds": [
+        117929,
+        63128
+      ],
+      "sportId": 66,
+      "catId": 845,
+      "champId": 9693,
+      "status": 0,
+      "startDate": "2026-11-26T12:30:00Z",
+      "id": 18406821,
+      "name": "Sama AL Sarhan vs. Al Ahli Jordan"
+    },
+    {
+      "marketIds": [
+        1855662249,
+        1855662688,
+        1855662226
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 862,
+      "hasStream": false,
+      "extId": "fp32_ar:match:751749",
+      "sc": 1315,
+      "mc": 118,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": false,
+      "competitorIds": [
+        63126,
+        63127
+      ],
+      "sportId": 66,
+      "catId": 845,
+      "champId": 9693,
+      "status": 0,
+      "startDate": "2026-11-26T12:30:00Z",
+      "id": 18450909,
+      "name": "Al Sareeh vs. Al Aqaba"
+    },
+    {
+      "marketIds": [
+        1855721083,
+        1855721306,
+        1856026496
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 33,
+      "hasStream": false,
+      "extId": "fp32_ar:match:749627",
+      "sc": 799,
+      "mc": 66,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": false,
+      "competitorIds": [
+        239930,
+        73315
+      ],
+      "sportId": 66,
+      "catId": 697,
+      "champId": 3358,
+      "status": 0,
+      "startDate": "2026-11-26T12:45:00Z",
+      "id": 18429499,
+      "name": "Chador Malu Yazd vs. Mes Shahr-e Babak"
+    },
+    {
+      "marketIds": [
+        1855773229,
+        1855773456,
+        1856042358
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 4783,
+      "hasStream": false,
+      "extId": "fp32_ar:match:751827",
+      "sc": 792,
+      "mc": 68,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": false,
+      "competitorIds": [
+        458280,
+        455611
+      ],
+      "sportId": 66,
+      "catId": 723,
+      "champId": 3871,
+      "status": 0,
+      "startDate": "2026-11-26T13:00:00Z",
+      "id": 18495035,
+      "name": "Dja Sports (F) vs. Ita Mbong (F)"
+    },
+    {
+      "marketIds": [
+        1811631088,
+        1855789874
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 160,
+      "hasStream": false,
+      "extId": "fp32_ar:match:720124",
+      "sc": 535,
+      "mc": 25,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        47817,
+        43850
+      ],
+      "sportId": 66,
+      "catId": 495,
+      "champId": 3139,
+      "status": 0,
+      "startDate": "2026-11-26T14:00:00Z",
+      "id": 18212307,
+      "name": "Orenburg vs. Spartak Moscow"
+    },
+    {
+      "marketIds": [
+        1840433998,
+        1840434471,
+        1840433952
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 3031,
+      "hasStream": false,
+      "extId": "fp32_ar:match:741754",
+      "sc": 15141,
+      "mc": 350,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        50700,
+        122852
+      ],
+      "sportId": 66,
+      "catId": 496,
+      "champId": 2934,
+      "status": 0,
+      "startDate": "2026-11-26T14:25:00Z",
+      "id": 18402515,
+      "name": "Al Fateh SC vs. Al-Riyadh SC"
+    },
+    {
+      "marketIds": [
+        1851081838,
+        1851082277,
+        1851081819
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 4125,
+      "hasStream": false,
+      "extId": "fp32_ar:match:747861",
+      "sc": 1309,
+      "mc": 122,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        62706,
+        112517
+      ],
+      "sportId": 66,
+      "catId": 606,
+      "champId": 3842,
+      "status": 0,
+      "startDate": "2026-11-26T14:45:00Z",
+      "id": 18429515,
+      "name": "Acs Unu Fotbal Club Gloria vs. Slatina"
+    },
+    {
+      "marketIds": [
+        1855688725,
+        1855689669,
+        1855688675
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 2702,
+      "hasStream": false,
+      "extId": "fp32_ar:match:751763",
+      "sc": 1487,
+      "mc": 165,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        117922,
+        66083
+      ],
+      "sportId": 66,
+      "catId": 845,
+      "champId": 4725,
+      "status": 0,
+      "startDate": "2026-11-26T15:00:00Z",
+      "id": 18447608,
+      "name": "Al Baqaa vs. Al Jazeera Amman"
+    },
+    {
+      "marketIds": [
+        1836817849,
+        1836818325,
+        1836817802
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 7274,
+      "hasStream": false,
+      "extId": "fp32_ar:match:739384",
+      "sc": 14191,
+      "mc": 349,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        50721,
+        50723
+      ],
+      "sportId": 66,
+      "catId": 496,
+      "champId": 2934,
+      "status": 0,
+      "startDate": "2026-11-26T15:05:00Z",
+      "id": 18378849,
+      "name": "Abha vs. AL Shabab FC"
+    },
+    {
+      "marketIds": [
+        1824970205,
+        1824970866,
+        1824970299
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 7655,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716817",
+      "sc": 18661,
+      "mc": 454,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        43888,
+        48161
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 31608,
+      "status": 0,
+      "startDate": "2026-11-26T15:30:00Z",
+      "id": 18193929,
+      "name": "Kairat Almaty vs. Mjällby"
+    },
+    {
+      "marketIds": [
+        1813760029,
+        1856330401
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 3964,
+      "hasStream": false,
+      "extId": "fp32_ar:match:721665",
+      "sc": 535,
+      "mc": 25,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        47794,
+        47796
+      ],
+      "sportId": 66,
+      "catId": 495,
+      "champId": 3139,
+      "status": 0,
+      "startDate": "2026-11-26T16:30:00Z",
+      "id": 18212309,
+      "name": "Dinamo Moscow vs. Fakel Voronezh"
+    },
+    {
+      "marketIds": [
+        1840435437,
+        1840435903,
+        1840435391
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 3294,
+      "hasStream": false,
+      "extId": "fp32_ar:match:741755",
+      "sc": 13413,
+      "mc": 349,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        50722,
+        3509310
+      ],
+      "sportId": 66,
+      "catId": 496,
+      "champId": 2934,
+      "status": 0,
+      "startDate": "2026-11-26T17:30:00Z",
+      "id": 18402552,
+      "name": "Al Faisaly FC vs. Al Diriyah"
+    },
+    {
+      "marketIds": [
+        1824972101,
+        1824974127,
+        1824972054
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 3858,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716815",
+      "sc": 21813,
+      "mc": 452,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        46066,
+        43674
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 31608,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193927,
+      "name": "Hearts vs. Monaco"
+    },
+    {
+      "marketIds": [
+        1823248954,
+        1823249383,
+        1823248874
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 5
+        },
+        {
+          "type": 6
+        }
+      ],
+      "code": 380,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716792",
+      "sc": 19034,
+      "mc": 479,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        43672,
+        43869
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 16809,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193903,
+      "name": "Marseille vs. Levski Sofía"
+    },
+    {
+      "marketIds": [
+        1823293411,
+        1823293898,
+        1823293352
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 5
+        },
+        {
+          "type": 6
+        }
+      ],
+      "code": 403,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716793",
+      "sc": 20075,
+      "mc": 479,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        43606,
+        43696
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 16809,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193904,
+      "name": "Celta vs. Bournemouth"
+    },
+    {
+      "marketIds": [
+        1823279932,
+        1823280418,
+        1823279873
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 5
+        },
+        {
+          "type": 6
+        }
+      ],
+      "code": 1060,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716794",
+      "sc": 23305,
+      "mc": 480,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        43778,
+        43756
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 16809,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193906,
+      "name": "FC Viktoria Plzen vs. Benfica"
+    },
+    {
+      "marketIds": [
+        1823251878,
+        1823252410,
+        1823251989
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 5
+        },
+        {
+          "type": 6
+        }
+      ],
+      "code": 1394,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716795",
+      "sc": 18574,
+      "mc": 482,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        43748,
+        43645
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 16809,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193907,
+      "name": "Olympiacos vs. AC Milan"
+    },
+    {
+      "marketIds": [
+        1823247053,
+        1823247576,
+        1823247137
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 2200,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716796",
+      "sc": 20261,
+      "mc": 474,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        43754,
+        43804
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 16809,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193908,
+      "name": "FC Salzburgo vs. Ararat-Armenia"
+    },
+    {
+      "marketIds": [
+        1823252550,
+        1823253012,
+        1823252491
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 5
+        },
+        {
+          "type": 6
+        }
+      ],
+      "code": 2311,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716798",
+      "sc": 19471,
+      "mc": 479,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        47293,
+        47748
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 16809,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193909,
+      "name": "Union Saint-Gilloise vs. Lech Poznan"
+    },
+    {
+      "marketIds": [
+        1823249933,
+        1823250596,
+        1823249755
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 2341,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716797",
+      "sc": 19478,
+      "mc": 477,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        43751,
+        43732
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 16809,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193910,
+      "name": "GNK Dinamo vs. Bayer Leverkusen"
+    },
+    {
+      "marketIds": [
+        1823261105,
+        1823261521,
+        1823261046
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 2424,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716799",
+      "sc": 21135,
+      "mc": 474,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        43744,
+        43896
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 16809,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193911,
+      "name": "Besiktas vs. Hapoel Beer Sheva FC"
+    },
+    {
+      "marketIds": [
+        1824972502,
+        1824974738,
+        1824972417
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 2517,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716808",
+      "sc": 20444,
+      "mc": 454,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        43939,
+        43802
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 31608,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193920,
+      "name": "FK Kauno Zalgiris vs. Riga FC"
+    },
+    {
+      "marketIds": [
+        1824970572,
+        1824971300,
+        1824970469
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 2774,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716809",
+      "sc": 20921,
+      "mc": 454,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        43844,
+        43811
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 31608,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193921,
+      "name": "FK Jablonec vs. Lugano"
+    },
+    {
+      "marketIds": [
+        1824977788,
+        1824978715,
+        1824977646
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 2797,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716810",
+      "sc": 18700,
+      "mc": 453,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        46812,
+        43801
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 31608,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193922,
+      "name": "Egnatia vs. Lincoln Red Imps FC"
+    },
+    {
+      "marketIds": [
+        1824976299,
+        1824977953,
+        1824976404
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 2814,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716811",
+      "sc": 21469,
+      "mc": 450,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        43758,
+        43859
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 31608,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193923,
+      "name": "Ajax vs. FC Thun"
+    },
+    {
+      "marketIds": [
+        1824973978,
+        1824975808,
+        1824973813
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 3181,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716812",
+      "sc": 20653,
+      "mc": 454,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        43827,
+        46710
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 31608,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193924,
+      "name": "Brann vs. AGF Aarhus"
+    },
+    {
+      "marketIds": [
+        1824971397,
+        1824971904,
+        1824971377
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 3383,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716813",
+      "sc": 20512,
+      "mc": 448,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        43800,
+        43615
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 31608,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193925,
+      "name": "FC Iberia 1999 vs. Getafe"
+    },
+    {
+      "marketIds": [
+        1824972899,
+        1824975236,
+        1824972678
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 3739,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716814",
+      "sc": 20376,
+      "mc": 454,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        46333,
+        43830
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 31608,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193926,
+      "name": "Pafos FC vs. FC Midtjylland"
+    },
+    {
+      "marketIds": [
+        1824973720,
+        1824975494,
+        1824973830
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 3859,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716816",
+      "sc": 19160,
+      "mc": 450,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        43693,
+        43940
+      ],
+      "sportId": 66,
+      "catId": 1133,
+      "champId": 31608,
+      "status": 0,
+      "startDate": "2026-11-26T17:45:00Z",
+      "id": 18193928,
+      "name": "Brighton vs. U Craiova"
+    },
+    {
+      "marketIds": [
+        1848827594,
+        1848828619,
+        1848827582
+      ],
+      "isBooked": true,
+      "isParlay": false,
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "code": 7521,
+      "hasStream": false,
+      "extId": "fp32_ar:match:716753",
+      "sc": 2421,
+      "mc": 216,
+      "rc": false,
+      "pId": 32,
+      "et": 0,
+      "hasStats": true,
+      "competitorIds": [
+        46709,
+        43829
+      ],
+      "sportId": 66,
+      "catId": 544,
+      "champId": 3016,
+      "status": 0,
+      "startDate": "2026-11-26T18:00:00Z",
+      "id": 18193477,
+      "name": "Aalborg BK vs. Esbjerg FB"
+    }
+  ],
+  "sports": [
+    {
+      "catIds": [
+        847,
+        593,
+        518,
+        797,
+        574,
+        852,
+        560,
+        808,
+        1243,
+        550,
+        902,
+        1131,
+        845,
+        697,
+        723,
+        495,
+        496,
+        606,
+        1133,
+        544
+      ],
+      "typeId": 1,
+      "iconName": "soccer",
+      "hasLiveEvents": false,
+      "id": 66,
+      "name": "Fútbol"
+    }
+  ],
+  "categories": [
+    {
+      "champIds": [
+        7562
+      ],
+      "iso": "VEN",
+      "hasLiveEvents": false,
+      "id": 847,
+      "name": "Venezuela"
+    },
+    {
+      "champIds": [
+        11318
+      ],
+      "iso": "BRA",
+      "hasLiveEvents": false,
+      "id": 593,
+      "name": "Brasil"
+    },
+    {
+      "champIds": [
+        40282
+      ],
+      "iso": "BOL",
+      "hasLiveEvents": false,
+      "id": 518,
+      "name": "Bolivia"
+    },
+    {
+      "champIds": [
+        3857
+      ],
+      "iso": "COL",
+      "hasLiveEvents": false,
+      "id": 797,
+      "name": "Colombia"
+    },
+    {
+      "champIds": [
+        3075
+      ],
+      "iso": "ARG",
+      "hasLiveEvents": false,
+      "id": 574,
+      "name": "Argentina"
+    },
+    {
+      "champIds": [
+        4564
+      ],
+      "iso": "ECU",
+      "hasLiveEvents": false,
+      "id": 852,
+      "name": "Ecuador"
+    },
+    {
+      "champIds": [
+        10009
+      ],
+      "iso": "MEX",
+      "hasLiveEvents": false,
+      "id": 560,
+      "name": "México"
+    },
+    {
+      "champIds": [
+        3988
+      ],
+      "iso": "NIC",
+      "hasLiveEvents": false,
+      "id": 808,
+      "name": "Nicaragua"
+    },
+    {
+      "champIds": [
+        10707
+      ],
+      "iso": "TWN",
+      "hasLiveEvents": false,
+      "id": 1243,
+      "name": "China Taipéi"
+    },
+    {
+      "champIds": [
+        57352
+      ],
+      "iso": "AUS",
+      "hasLiveEvents": false,
+      "id": 550,
+      "name": "Australia"
+    },
+    {
+      "champIds": [
+        4927
+      ],
+      "iso": "IDN",
+      "hasLiveEvents": false,
+      "id": 902,
+      "name": "Indonesia"
+    },
+    {
+      "champIds": [
+        3972
+      ],
+      "hasLiveEvents": false,
+      "id": 1131,
+      "name": "Asia"
+    },
+    {
+      "champIds": [
+        9693,
+        4725
+      ],
+      "iso": "JOR",
+      "hasLiveEvents": false,
+      "id": 845,
+      "name": "Jordania"
+    },
+    {
+      "champIds": [
+        3358
+      ],
+      "iso": "IRN",
+      "hasLiveEvents": false,
+      "id": 697,
+      "name": "Irán"
+    },
+    {
+      "champIds": [
+        3871
+      ],
+      "iso": "CMR",
+      "hasLiveEvents": false,
+      "id": 723,
+      "name": "Camerún"
+    },
+    {
+      "champIds": [
+        3139
+      ],
+      "iso": "RUS",
+      "hasLiveEvents": false,
+      "id": 495,
+      "name": "Rusia"
+    },
+    {
+      "champIds": [
+        2934
+      ],
+      "iso": "SAU",
+      "hasLiveEvents": false,
+      "id": 496,
+      "name": "Arabia Saudita"
+    },
+    {
+      "champIds": [
+        3842
+      ],
+      "iso": "ROU",
+      "hasLiveEvents": false,
+      "id": 606,
+      "name": "Rumanía"
+    },
+    {
+      "champIds": [
+        31608,
+        16809
+      ],
+      "iso": "",
+      "hasLiveEvents": false,
+      "id": 1133,
+      "name": "Europa"
+    },
+    {
+      "champIds": [
+        3016
+      ],
+      "iso": "DNK",
+      "hasLiveEvents": false,
+      "id": 544,
+      "name": "Dinamarca"
+    }
+  ],
+  "champs": [
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 7562,
+      "name": "Copa Venezuela"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 11318,
+      "name": "Brasileiro Serie A"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 40282,
+      "name": "Copa Division Profesional"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 3857,
+      "name": "Primera A"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 3075,
+      "name": "Superliga Argentina"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 4564,
+      "name": "LigaPro"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 10009,
+      "name": "Liga MX"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 3988,
+      "name": "Liga Primera"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 10707,
+      "name": "Liga Premier de Fútbol Taiwán"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 57352,
+      "name": "Australian Championship"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 4927,
+      "name": "Liga 1"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 3972,
+      "name": "Copa AFC"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 9693,
+      "name": "1º División Jordania"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 3358,
+      "name": "Liga Pro"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 3871,
+      "name": "National Championship, Women"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 3139,
+      "name": "Copa de Rusia"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 2934,
+      "name": "Saudi Pro League"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 3842,
+      "name": "Liga 2"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 4725,
+      "name": "Liga Jordania"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 31608,
+      "name": "Conference League"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 16809,
+      "name": "UEFA Europa League"
+    },
+    {
+      "offers": [
+        {
+          "type": 6
+        }
+      ],
+      "hasLiveEvents": false,
+      "id": 3016,
+      "name": "1ª División"
+    }
+  ],
+  "competitors": [
+    {
+      "abbreviation": "TAC",
+      "id": 61692,
+      "name": "Deportivo Tachira"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "CFC",
+      "id": 57066,
+      "name": "Carabobo"
+    },
+    {
+      "jerseyChamps": [
+        11318
+      ],
+      "abbreviation": "CAM",
+      "id": 47392,
+      "name": "Atlético-MG"
+    },
+    {
+      "jerseyChamps": [
+        11318
+      ],
+      "abbreviation": "COR",
+      "id": 52540,
+      "name": "Corinthians"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "POT",
+      "id": 60371,
+      "name": "Real Potosi"
+    },
+    {
+      "abbreviation": "ARE",
+      "id": 44238,
+      "name": "Always Ready"
+    },
+    {
+      "jerseyChamps": [
+        3857
+      ],
+      "abbreviation": "SFE",
+      "id": 50666,
+      "name": "Independiente Santa Fe"
+    },
+    {
+      "jerseyChamps": [
+        3857
+      ],
+      "abbreviation": "OC",
+      "id": 57514,
+      "name": "Once Caldas"
+    },
+    {
+      "jerseyChamps": [
+        3075
+      ],
+      "abbreviation": "BOC",
+      "id": 46821,
+      "name": "Boca Juniors"
+    },
+    {
+      "jerseyChamps": [
+        3075
+      ],
+      "abbreviation": "IRM",
+      "id": 63732,
+      "name": "Independiente Rivadavia"
+    },
+    {
+      "jerseyChamps": [
+        4564
+      ],
+      "abbreviation": "BSC",
+      "id": 59598,
+      "name": "Barcelona Guayaquil"
+    },
+    {
+      "jerseyChamps": [
+        4564
+      ],
+      "abbreviation": "IND",
+      "id": 61516,
+      "name": "Independiente del Valle"
+    },
+    {
+      "jerseyChamps": [
+        10009
+      ],
+      "abbreviation": "TOL",
+      "id": 47209,
+      "name": "Deportivo Toluca"
+    },
+    {
+      "jerseyChamps": [
+        10009
+      ],
+      "abbreviation": "ATL",
+      "id": 46433,
+      "name": "Atlas"
+    },
+    {
+      "jerseyChamps": [
+        3988
+      ],
+      "abbreviation": "MAN",
+      "id": 59542,
+      "name": "Managua"
+    },
+    {
+      "jerseyChamps": [
+        3988
+      ],
+      "abbreviation": "WAF",
+      "id": 59549,
+      "name": "Walter Ferretti"
+    },
+    {
+      "abbreviation": "REA",
+      "id": 59544,
+      "name": "Real Esteli"
+    },
+    {
+      "jerseyChamps": [
+        3988
+      ],
+      "abbreviation": "RAN",
+      "id": 126234,
+      "name": "Rancho Santana FC"
+    },
+    {
+      "jerseyChamps": [
+        3857
+      ],
+      "abbreviation": "ANA",
+      "id": 47393,
+      "name": "Atlético Nacional"
+    },
+    {
+      "jerseyChamps": [
+        3857
+      ],
+      "abbreviation": "DIM",
+      "id": 57680,
+      "name": "Independiente Medellin"
+    },
+    {
+      "jerseyChamps": [
+        10009
+      ],
+      "abbreviation": "MON",
+      "id": 46415,
+      "name": "Monterrey"
+    },
+    {
+      "jerseyChamps": [
+        10009
+      ],
+      "abbreviation": "AME",
+      "id": 46417,
+      "name": "America"
+    },
+    {
+      "abbreviation": "TAI",
+      "id": 112902,
+      "name": "AC Taipei"
+    },
+    {
+      "abbreviation": "HAN",
+      "id": 81512,
+      "name": "Hang Yuen"
+    },
+    {
+      "abbreviation": "SME",
+      "id": 66325,
+      "name": "South Melbourne"
+    },
+    {
+      "abbreviation": "OAK",
+      "id": 54061,
+      "name": "Oakleigh Cannons"
+    },
+    {
+      "abbreviation": "SAM",
+      "id": 72621,
+      "name": "Pusamania Borneo"
+    },
+    {
+      "abbreviation": "PER",
+      "id": 72857,
+      "name": "Persita Tangerang"
+    },
+    {
+      "abbreviation": "KUC",
+      "id": 73006,
+      "name": "Kuching FA"
+    },
+    {
+      "abbreviation": "PHN",
+      "id": 73032,
+      "name": "Phnom Penh Galaxy FC"
+    },
+    {
+      "jerseyChamps": [
+        3972
+      ],
+      "abbreviation": "TAM",
+      "id": 57828,
+      "name": "Tampines Rovers"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "SHS",
+      "id": 59444,
+      "name": "Shanghai Shenhua"
+    },
+    {
+      "abbreviation": "SVR",
+      "id": 70077,
+      "name": "Svay Rieng"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "MAC",
+      "id": 62338,
+      "name": "Machida Zelvia"
+    },
+    {
+      "jerseyChamps": [
+        3972
+      ],
+      "abbreviation": "TAI",
+      "id": 50690,
+      "name": "Wofoo Tai Po"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "ADU",
+      "id": 46241,
+      "name": "Adelaide United"
+    },
+    {
+      "jerseyChamps": [
+        3972
+      ],
+      "abbreviation": "PAU",
+      "id": 59562,
+      "name": "BG Pathum United FC"
+    },
+    {
+      "jerseyChamps": [
+        3972
+      ],
+      "abbreviation": "LIO",
+      "id": 63544,
+      "name": "Lion City Sailors FC"
+    },
+    {
+      "abbreviation": "SAH",
+      "id": 2455151,
+      "name": "Sahl Houran"
+    },
+    {
+      "abbreviation": "HAS",
+      "id": 156844,
+      "name": "AL Hashemeya"
+    },
+    {
+      "abbreviation": "ASA",
+      "id": 117929,
+      "name": "Sama AL Sarhan"
+    },
+    {
+      "abbreviation": "AAA",
+      "id": 63128,
+      "name": "Al Ahli Jordan"
+    },
+    {
+      "abbreviation": "SAR",
+      "id": 63126,
+      "name": "Al Sareeh"
+    },
+    {
+      "abbreviation": "AQA",
+      "id": 63127,
+      "name": "Al Aqaba"
+    },
+    {
+      "abbreviation": "CHA",
+      "id": 239930,
+      "name": "Chador Malu Yazd"
+    },
+    {
+      "abbreviation": "SHB",
+      "id": 73315,
+      "name": "Mes Shahr-e Babak"
+    },
+    {
+      "abbreviation": "DJA",
+      "id": 458280,
+      "name": "Dja Sports (F)"
+    },
+    {
+      "abbreviation": "ITA",
+      "id": 455611,
+      "name": "Ita Mbong (F)"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "ORE",
+      "id": 47817,
+      "name": "Orenburg"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "SPA",
+      "id": 43850,
+      "name": "Spartak Moscow"
+    },
+    {
+      "jerseyChamps": [
+        2934
+      ],
+      "abbreviation": "FAT",
+      "id": 50700,
+      "name": "Al Fateh SC"
+    },
+    {
+      "jerseyChamps": [
+        2934
+      ],
+      "abbreviation": "RIY",
+      "id": 122852,
+      "name": "Al-Riyadh SC"
+    },
+    {
+      "abbreviation": "GBN",
+      "id": 62706,
+      "name": "Acs Unu Fotbal Club Gloria"
+    },
+    {
+      "abbreviation": "SLA",
+      "id": 112517,
+      "name": "Slatina"
+    },
+    {
+      "abbreviation": "ABA",
+      "id": 117922,
+      "name": "Al Baqaa"
+    },
+    {
+      "abbreviation": "AJA",
+      "id": 66083,
+      "name": "Al Jazeera Amman"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "ABH",
+      "id": 50721,
+      "name": "Abha"
+    },
+    {
+      "jerseyChamps": [
+        2934
+      ],
+      "abbreviation": "SHA",
+      "id": 50723,
+      "name": "AL Shabab FC"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "ALM",
+      "id": 43888,
+      "name": "Kairat Almaty"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "MJA",
+      "id": 48161,
+      "name": "Mjällby"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "DMO",
+      "id": 47794,
+      "name": "Dinamo Moscow"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "FAK",
+      "id": 47796,
+      "name": "Fakel Voronezh"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "FAI",
+      "id": 50722,
+      "name": "Al Faisaly FC"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "DIR",
+      "id": 3509310,
+      "name": "Al Diriyah"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "HOM",
+      "id": 46066,
+      "name": "Hearts"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "ASM",
+      "id": 43674,
+      "name": "Monaco"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "OM",
+      "id": 43672,
+      "name": "Marseille"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "LEV",
+      "id": 43869,
+      "name": "Levski Sofía"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "CEL",
+      "id": 43606,
+      "name": "Celta"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "BOU",
+      "id": 43696,
+      "name": "Bournemouth"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": " VIK",
+      "id": 43778,
+      "name": "FC Viktoria Plzen"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "BEN",
+      "id": 43756,
+      "name": "Benfica"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "OLY",
+      "id": 43748,
+      "name": "Olympiacos"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "MIL",
+      "id": 43645,
+      "name": "AC Milan"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "SAL",
+      "id": 43754,
+      "name": "FC Salzburgo"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "ARA",
+      "id": 43804,
+      "name": "Ararat-Armenia"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "USG",
+      "id": 47293,
+      "name": "Union Saint-Gilloise"
+    },
+    {
+      "jerseyChamps": [
+        16809
+      ],
+      "abbreviation": "LPO",
+      "id": 47748,
+      "name": "Lech Poznan"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "DIN",
+      "id": 43751,
+      "name": "GNK Dinamo"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "LEV",
+      "id": 43732,
+      "name": "Bayer Leverkusen"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "BES",
+      "id": 43744,
+      "name": "Besiktas"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "HBS",
+      "id": 43896,
+      "name": "Hapoel Beer Sheva FC"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "KAZ",
+      "id": 43939,
+      "name": "FK Kauno Zalgiris"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "RFC",
+      "id": 43802,
+      "name": "Riga FC"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "FKJ",
+      "id": 43844,
+      "name": "FK Jablonec"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "LUG",
+      "id": 43811,
+      "name": "Lugano"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "EGR",
+      "id": 46812,
+      "name": "Egnatia"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "LIN",
+      "id": 43801,
+      "name": "Lincoln Red Imps FC"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "AJA",
+      "id": 43758,
+      "name": "Ajax"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "THU",
+      "id": 43859,
+      "name": "FC Thun"
+    },
+    {
+      "jerseyChamps": [
+        31608
+      ],
+      "abbreviation": "BRA",
+      "id": 43827,
+      "name": "Brann"
+    },
+    {
+      "jerseyChamps": [
+        31608
+      ],
+      "abbreviation": "AGF",
+      "id": 46710,
+      "name": "AGF Aarhus"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "IBE",
+      "id": 43800,
+      "name": "FC Iberia 1999"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "GET",
+      "id": 43615,
+      "name": "Getafe"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "PAF",
+      "id": 46333,
+      "name": "Pafos FC"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "FCM",
+      "id": 43830,
+      "name": "FC Midtjylland"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "BHA",
+      "id": 43693,
+      "name": "Brighton"
+    },
+    {
+      "hasConfigJersey": true,
+      "abbreviation": "UCR",
+      "id": 43940,
+      "name": "U Craiova"
+    },
+    {
+      "jerseyChamps": [
+        3016
+      ],
+      "abbreviation": "AAL",
+      "id": 46709,
+      "name": "Aalborg BK"
+    },
+    {
+      "jerseyChamps": [
+        3016
+      ],
+      "abbreviation": "ESB",
+      "id": 43829,
+      "name": "Esbjerg FB"
+    }
+  ]
+}

@@ -24,6 +24,10 @@ class BetLeg:
     event_id: Optional[str] = None
     market_id: Optional[str] = None
     captured_at: Optional[str] = None
+    selection_id: Optional[str] = None
+    original_selection: Optional[str] = None
+    selection_line: Optional[str] = None
+    source_updated_at: Optional[str] = None
 
 
 @dataclass
@@ -42,6 +46,7 @@ class SurebetOpportunity:
     profit_rounded_max: float
     legs: List[BetLeg]
     warnings: List[str] = field(default_factory=list)
+    competition: Optional[str] = None
     market_period: Optional[str] = None
     market_line: Optional[str] = None
 
@@ -63,8 +68,6 @@ def calculate_surebet(
     best_odds: List[Dict[str, Any]],
     total_stake: float = 100.0,
     round_step: float = 5.0,
-    market_period: Optional[str] = None,
-    market_line: Optional[str] = None,
 ) -> Optional[SurebetOpportunity]:
     """Calcula stakes òptims, ROI net (amb comissions) i topes max_stake."""
     if not best_odds or len(best_odds) < 2:
@@ -153,6 +156,10 @@ def calculate_surebet(
             event_id=leg.get("event_id"),
             market_id=leg.get("market_id"),
             captured_at=leg.get("captured_at"),
+            selection_id=leg.get("selection_id"),
+            original_selection=leg.get("original_selection"),
+            selection_line=leg.get("selection_line"),
+            source_updated_at=leg.get("source_updated_at"),
         )
         for i, leg in enumerate(best_odds)
     ]
@@ -172,6 +179,4 @@ def calculate_surebet(
         profit_rounded_max=max(profits_rounded),
         legs=legs,
         warnings=warnings,
-        market_period=market_period,
-        market_line=market_line,
     )

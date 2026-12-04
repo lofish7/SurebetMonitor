@@ -1,11 +1,11 @@
 """Scraper consolidat de Bet365 Espanya mitjançant l'API MoviOdds.
 
 Excepció autoritzada exclusivament per a Bet365 (mai per substituir les altres sis cases):
-- Límit absolut mensual: 5000 crèdits compartits.
-- Aturada preventiva global: 4800 crèdits consumits (`hard_limit=5000`, `preventive_stop=4800`).
+- Límit absolut mensual: 500 crèdits gratuïts compartits.
+- Aturada preventiva global: 480 crèdits consumits (`hard_limit=500`, `preventive_stop=480`).
 - Comptador persistent a disc (`data/moviodds_quota.json`) amb escriptura atòmica,
   control del cost real en crèdits per petició i suport per `MOVIODDS_SHARED_CREDITS_USED`
-  i `local_monthly_budget` conservador quan l'API no exposa quota compartida restant.
+  i `local_monthly_cap` de 500 crèdits quan l'API no exposa quota compartida restant.
 - Validació estricta de frescor (heretada de `PreddiccionsLliga`): comprova
   `generated_at`, `polled_at`, `group_status[gid].stale`, `group_status[gid].polled_at`,
   `ts` de modificació en origen i desajust de rellotge (`future_clock_skew`).
@@ -36,8 +36,8 @@ logger = logging.getLogger(__name__)
 _MOVIODDS_URL = "https://moviodds.com/odds"
 _MOVIODDS_USAGE_URL = "https://moviodds.com/usage"
 
-_HARD_MONTHLY_LIMIT = 5000
-_PREVENTIVE_GLOBAL_STOP = 4800
+_HARD_MONTHLY_LIMIT = 500
+_PREVENTIVE_GLOBAL_STOP = 480
 _DEFAULT_UNKNOWN_SHARED_LOCAL_CAP = 500   # Conservador si no es pot verificar el consum compartit
 
 _QUOTA_LOCK = threading.Lock()
@@ -83,8 +83,8 @@ class MoviOddsQuotaGuard:
         local_monthly_cap: Optional[int] = None,
     ):
         self.quota_path = quota_path
-        self.hard_limit = min(int(hard_limit), _HARD_MONTHLY_LIMIT)
-        self.preventive_global_stop = min(int(preventive_global_stop), self.hard_limit)
+        self.hard_limit = max(1, int(hard_limit))
+        self.preventive_global_stop = min(max(1, int(preventive_global_stop)), self.hard_limit)
         self.shared_used_offset = max(0, int(shared_used_offset))
         self.local_monthly_cap = local_monthly_cap
 
@@ -239,6 +239,16 @@ def _match_team_side(label: str, home: str, away: str) -> Optional[str]:
     return N.SEL_HOME if sh > sa else N.SEL_AWAY
 
 
+# Perfil de grups de Lofish. groups="all" recupera el feed complet.
+_LOFISH_GROUPS = (
+    "40,4001,1579,10208,10114,10257,10111,10206,50433,981,10202,10143,50139,10150,"
+    "10127,10164,10235,10236,10233,10165,10166,10542,10242,938,50138,178002,50137,50265,"
+    "178004,10538,50136,50266,10209,10544,50424,50432,50528,50532,50527,50530,1453,928,"
+    "180968,180979,181285,181286,181335,181137,181148,181159,180013,181204,181446,181447,181448,181449,"
+    "182003,182004,182005,182006,182007,182008,182009,83,130104,130107,130066,130108,130364"
+)
+
+
 _BK_PLAYER_PROP_GROUPS: Dict[str, str] = {
     "181446": "points",
     "181447": "assists",
@@ -258,20 +268,39 @@ class Bet365Scraper(BaseScraper):
     key = "bet365"
     name = "Bet365 Espanya (via MoviOdds)"
     version = "1.0"
+    allow_empty_cycle = True
 
     def __init__(self, app_config: AppConfig, scraper_config: ScraperConfig):
         super().__init__(app_config, scraper_config)
         self._last_bytes_transferred = 0
+        self.last_reservation_mono: Optional[float] = None
         opts = scraper_config.options
         shared_env = get_env_secret("MOVIODDS_SHARED_CREDITS_USED")
         shared_offset = int(shared_env) if (shared_env and shared_env.isdigit()) else int(opts.get("shared_credits_used", 0))
+        hard_env = get_env_secret("MOVIODDS_HARD_MONTHLY_LIMIT")
+        hard_limit = (
+            int(hard_env)
+            if (hard_env and str(hard_env).isdigit())
+            else int(opts.get("hard_monthly_limit", _HARD_MONTHLY_LIMIT))
+        )
+        stop_env = get_env_secret("MOVIODDS_PREVENTIVE_STOP")
+        default_stop = _PREVENTIVE_GLOBAL_STOP if hard_limit == _HARD_MONTHLY_LIMIT else max(1, int(hard_limit * 0.96))
+        preventive_stop = (
+            int(stop_env)
+            if (stop_env and str(stop_env).isdigit())
+            else int(opts.get("preventive_global_stop", default_stop))
+        )
+        local_cap_env = get_env_secret("MOVIODDS_LOCAL_MONTHLY_CAP")
         local_cap_raw = opts.get("local_monthly_cap")
-        local_cap = int(local_cap_raw) if local_cap_raw is not None else _DEFAULT_UNKNOWN_SHARED_LOCAL_CAP
+        if local_cap_env and str(local_cap_env).isdigit():
+            local_cap = int(local_cap_env)
+        else:
+            local_cap = int(local_cap_raw) if local_cap_raw is not None else _DEFAULT_UNKNOWN_SHARED_LOCAL_CAP
         quota_file = worktree_path(str(opts.get("quota_path", "data/moviodds_quota.json")))
         self.quota = MoviOddsQuotaGuard(
             quota_file,
-            hard_limit=_HARD_MONTHLY_LIMIT,
-            preventive_global_stop=_PREVENTIVE_GLOBAL_STOP,
+            hard_limit=hard_limit,
+            preventive_global_stop=preventive_stop,
             shared_used_offset=shared_offset,
             local_monthly_cap=local_cap,
         )
@@ -315,7 +344,7 @@ class Bet365Scraper(BaseScraper):
             if orig_age < -max_future_skew_s or orig_age > max_origin_age_s:
                 return False, polled_dt or now_utc, ts_dt
 
-        return True, (polled_dt or now_utc), ts_dt
+        return (polled_dt is not None or ts_dt is not None), (polled_dt or ts_dt), ts_dt
 
     @staticmethod
     def _classify_team_ou(
@@ -536,6 +565,7 @@ class Bet365Scraper(BaseScraper):
         *,
         now_utc: Optional[datetime] = None,
         raw_ref: Optional[str] = None,
+        strict_freshness: bool = False,
     ) -> List[OddsRecord]:
         """Parseja una resposta completa de MoviOdds validant frescor real de cada quota."""
         if not isinstance(payload, dict) or not isinstance(payload.get("matches"), list):
@@ -543,22 +573,25 @@ class Bet365Scraper(BaseScraper):
 
         now = now_utc or utcnow()
         opts = self.scraper_config.options
-        max_poll_age_s = float(opts.get("max_poll_age_seconds", 1800.0))
-        max_feed_age_s = float(opts.get("max_feed_age_seconds", 1800.0))
-        include_live = bool(opts.get("include_live", True))
-        skip_other = bool(opts.get("skip_other", False))
+        max_poll_age_s = float(opts.get("max_poll_age_seconds", 480.0))
+        max_feed_age_s = float(opts.get("max_feed_age_seconds", 300.0))
+        include_live = bool(opts.get("include_live", False))
         allowed_sports = set(opts["sports"]) if opts.get("sports") else None
 
         gen_dt = _parse_iso_utc(payload.get("generated_at") or payload.get("server_time"))
         if gen_dt is not None:
             feed_age = (now - gen_dt).total_seconds()
             if feed_age > max_feed_age_s or feed_age < -300.0:
+                if strict_freshness:
+                    raise ParseError(f"MoviOdds: feed fora de la finestra de frescor ({feed_age:.1f}s)")
                 logger.warning("Bet365/MoviOdds feed descartat per frescor (age=%.1fs)", feed_age)
                 return []
 
         records: List[OddsRecord] = []
         for m in payload["matches"]:
-            if not isinstance(m, dict):
+            if not isinstance(m, dict) or (strict_freshness and not isinstance(m.get("quotes"), list)):
+                if strict_freshness:
+                    raise ParseError("MoviOdds: esdeveniment amb estructura de quotes invàlida")
                 continue
             sport = str(m.get("sport") or "unknown").lower()
             if allowed_sports is not None and sport not in allowed_sports:
@@ -578,6 +611,7 @@ class Bet365Scraper(BaseScraper):
             league = str(m.get("league") or "").strip() or None
             ev_url = f"https://www.bet365.es/#/AS/B1/" if sport == "soccer" else "https://www.bet365.es/"
 
+            seen_sel: Set[Tuple[str, str, str]] = set()
             quotes_raw = m.get("quotes") or []
             set_130364 = {
                 str(q.get("label") or "").strip().lower()
@@ -586,7 +620,6 @@ class Bet365Scraper(BaseScraper):
             } if sport == "tennis" else set()
             bo3_total_sets = set_130364 == {"2 sets", "3 sets"}
 
-            seen_sel: Set[Tuple[str, str, str]] = set()
             for q in quotes_raw:
                 if not isinstance(q, dict):
                     continue
@@ -601,22 +634,21 @@ class Bet365Scraper(BaseScraper):
                     continue
                 if not math.isfinite(dec) or dec <= 1.01:
                     continue
-                # Bet365.es paga truncat a 2 decimals; evita micro-surebets fantasma per decimals flotants
-                dec = math.floor(dec * 100.0 + 1e-9) / 100.0
+                if not math.isfinite(dec * 100):
+                    continue
+                dec = math.floor(dec * 100 + 1e-9) / 100
                 if dec <= 1.01:
                     continue
 
-                mtype, sel, mperiod, mline, mvariant, is_boost, rule = self._classify_quote(
-                    q, sport, home, away, bo3_total_sets=bo3_total_sets
-                )
-                if skip_other and mtype == N.MARKET_OTHER and not is_boost:
+                mtype, sel, mperiod, mline, mvariant, is_boost, rule = self._classify_quote(q, sport, home, away, bo3_total_sets=bo3_total_sets)
+                if opts.get("skip_other", False) and mtype == N.MARKET_OTHER:
                     continue
                 rec = OddsRecord(
                     bookmaker=self.key,
                     sport=sport,
                     market_type=mtype,
                     selection=sel,
-                    decimal_odds=round(dec, 4),
+                    decimal_odds=dec,
                     odds_status=OddsStatus.ACTIVE,
                     event_id=ev_id,
                     market_id=str(q.get("market_id") or q.get("group_id") or ""),
@@ -628,7 +660,7 @@ class Bet365Scraper(BaseScraper):
                     market_period=mperiod,
                     market_line=mline,
                     market_variant=mvariant,
-                    captured_at=cap_dt or now,
+                    captured_at=cap_dt,
                     source_updated_at=src_dt,
                     event_url=ev_url,
                     raw_ref=raw_ref,
@@ -719,56 +751,58 @@ class Bet365Scraper(BaseScraper):
         if not allowed:
             raise RateLimitedError(f"Bet365/MoviOdds aturat per quota: {reason}")
 
-        # Reserva atòmica centralitzada a Supabase si està configurat
-        sb_reserved = False
-        sb_res = self._supabase_quota_rpc("reserve_moviodds_credit", {"p_estimated_cost": 1})
-        if sb_res is not None:
-            if not sb_res.get("allowed", False):
-                raise RateLimitedError(
-                    f"Bet365/MoviOdds aturat per quota global Supabase: {sb_res.get('reason', 'límit assolit')}"
-                )
-            sb_reserved = True
+        reservation = self._supabase_quota_rpc("reserve_moviodds_credit", {"p_estimated_cost": 1})
+        if not reservation or not reservation.get("allowed") or reservation.get("interval_seconds") != 600:
+            reason = (reservation or {}).get("reason", "reserva global de deu minuts no confirmada")
+            raise RateLimitedError(f"Bet365/MoviOdds: {reason}")
+        reserved = int(reservation["reserved_cost"])
+        if reserved < 1:
+            raise RateLimitedError("MoviOdds: cost de reserva invàlid")
+        self.last_reservation_mono = time.monotonic()
+        allowed, reason = self.quota.can_spend(estimated_cost=reserved)
+        if not allowed:
+            self._supabase_quota_rpc("reconcile_moviodds_credit", {"p_reserved_cost": reserved, "p_actual_cost": 0})
+            raise RateLimitedError(reason)
 
         opts = self.scraper_config.options
         params: Dict[str, Any] = {"sport": str(opts.get("moviodds_sport", "all"))}
-        if opts.get("groups"):
-            params["groups"] = str(opts["groups"])
+        groups = opts.get("groups")
+        if groups == "lofish":
+            params["groups"] = _LOFISH_GROUPS
+        elif groups and groups != "all":
+            params["groups"] = ",".join(map(str, groups)) if isinstance(groups, list) else str(groups)
 
         headers = {"X-API-Key": api_key, "Accept": "application/json", "Accept-Encoding": "gzip"}
         with new_httpx_client(headers=headers, timeout=30.0) as client:
             res = fetch_httpx(client, "GET", _MOVIODDS_URL, params=params)
         self._last_bytes_transferred += res.bytes_transferred or 0
 
+        # Una resposta perduda o il·legible pot haver consumit crèdits.
+        payload = None
+        if res.status == 200 and not res.error:
+            try:
+                payload = json.loads(res.text)
+            except (ValueError, TypeError):
+                pass
+        cost, reported_used = _extract_credit_cost_and_usage(dict(res.headers or {}), payload)
+        if payload is None:
+            cost = max(reserved, cost)
+        exhausted = res.status in (402, 403)
+        self.quota.record_usage(cost=cost, api_reported_used=reported_used, exhausted_by_server=exhausted)
+        self._supabase_quota_rpc(
+            "reconcile_moviodds_credit",
+            {"p_reserved_cost": reserved, "p_actual_cost": cost,
+             "p_api_reported_used": reported_used, "p_exhausted": exhausted},
+        )
         if res.status in (401, 403):
-            self.quota.record_usage(cost=0, exhausted_by_server=(res.status == 403))
-            if sb_reserved:
-                self._supabase_quota_rpc("reconcile_moviodds_credit", {"p_reserved_cost": 1, "p_actual_cost": 0, "p_exhausted": (res.status == 403)})
             raise BlockedError(f"MoviOdds accés denegat (HTTP {res.status})")
         if res.status in (402, 429):
-            self.quota.record_usage(cost=0, exhausted_by_server=(res.status == 402))
-            if sb_reserved:
-                self._supabase_quota_rpc("reconcile_moviodds_credit", {"p_reserved_cost": 1, "p_actual_cost": 0, "p_exhausted": (res.status == 402)})
             exc = RateLimitedError(f"MoviOdds límit/quota esgotada (HTTP {res.status})")
             exc.retry_after = res.retry_after
             raise exc
-        if res.error is not None or res.status != 200:
-            if sb_reserved:
-                self._supabase_quota_rpc("reconcile_moviodds_credit", {"p_reserved_cost": 1, "p_actual_cost": 0, "p_exhausted": False})
+        if res.error or res.status != 200:
             raise NetworkError(f"MoviOdds error HTTP {res.status} ({res.error})")
-
-        try:
-            payload = json.loads(res.text)
-        except json.JSONDecodeError as exc:
-            if sb_reserved:
-                self._supabase_quota_rpc("reconcile_moviodds_credit", {"p_reserved_cost": 1, "p_actual_cost": 0, "p_exhausted": False})
-            raise ParseError(f"MoviOdds JSON invàlid: {exc}") from exc
-
-        cost, reported_used = _extract_credit_cost_and_usage(dict(res.headers) if res.headers else None, payload)
-        self.quota.record_usage(cost=cost, api_reported_used=reported_used)
-        if sb_reserved:
-            self._supabase_quota_rpc(
-                "reconcile_moviodds_credit",
-                {"p_reserved_cost": 1, "p_actual_cost": cost, "p_api_reported_used": reported_used, "p_exhausted": False},
-            )
+        if payload is None:
+            raise ParseError("MoviOdds JSON invàlid")
         raw_ref = hashlib.sha256(res.text.encode("utf-8")).hexdigest()
-        return self.parse_feed(payload, raw_ref=raw_ref)
+        return self.parse_feed(payload, raw_ref=raw_ref, strict_freshness=True)

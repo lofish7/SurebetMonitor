@@ -14,7 +14,11 @@
     "db_path": "data/surebetmonitor.db",
     "retention_days_odds": 30,
     "retention_days_runs": 90,
-    "keep_raw_payloads": true
+    "retention_days_raw": 7,
+    "keep_raw_payloads": true,
+    "max_raw_payload_bytes": 2097152,
+    "max_raw_payload_store_bytes": 26214400,
+    "max_raw_payload_count": 256
   },
   "logging": {
     "level": "INFO",
@@ -26,79 +30,73 @@
   "scrapers": {
     "winamax": {
       "enabled": true,
-      "interval_seconds": 240,
-      "sport_ids": [1, 2, 5],
+      "interval_seconds": 300,
       "include_supercuotas": true,
       "fetch_event_details": true,
-      "max_event_details": 110,
+      "max_event_details": 40,
       "detail_workers": 4,
-      "skip_other": true,
+      "detail_queue_path": "data/tmp/winamax_detail_queue.json",
       "competitions": {}
     },
     "betway": {
       "enabled": true,
-      "interval_seconds": 240,
-      "categories": ["soccer", "basketball", "tennis"],
-      "max_pages": 35,
+      "interval_seconds": 300,
       "include_boosts": true,
       "include_promo_variants": false,
+      "max_pages": 0,
+      "only_main_football": false,
       "workers": 4,
       "competitions": {}
     },
     "paf": {
       "enabled": true,
       "interval_seconds": 180,
-      "sports": ["football", "basketball", "tennis"],
       "include_live": true,
       "fetch_event_details": true,
       "max_event_details": 120,
       "workers": 8,
-      "skip_other": true,
       "competitions": {}
     },
     "jokerbet": {
       "enabled": true,
       "interval_seconds": 180,
-      "sport_ids": [66, 67, 68],
       "fetch_event_details": true,
       "detail_workers": 4,
-      "max_event_details": 110,
+      "max_event_details": 80,
+      "skip_other": false,
       "champ_batch_size": 25,
       "include_live": true,
-      "skip_other": true,
       "competitions": {}
     },
     "betfair_sportsbook": {
       "enabled": true,
       "interval_seconds": 180,
-      "event_type_ids": [1, 2, 7522],
       "include_live": true,
       "max_events_per_sport": 250,
       "max_markets_per_event": 30,
-      "skip_other": true,
+      "skip_other": false,
       "competitions": {}
     },
     "williamhill": {
       "enabled": true,
-      "interval_seconds": 360,
-      "sports": ["soccer", "basketball", "tennis"],
+      "interval_seconds": 600,
       "include_live": false,
       "max_pages": 15,
-      "request_delay_seconds": 0.45,
-      "skip_other": true,
+      "competition_batch_size": 10,
+      "request_delay_seconds": 0.4,
       "competitions": {}
     },
     "bet365": {
       "enabled": true,
-      "interval_seconds": 300,
+      "interval_seconds": 600,
       "include_live": false,
       "moviodds_sport": "all",
       "sports": ["soccer", "basketball", "tennis"],
-      "groups": "40,4001,1579,10208,10114,10257,10111,10206,50433,981,10202,10143,50139,10150,10127,10164,10235,10236,10233,10165,10166,10542,10242,938,50138,178002,50137,50265,178004,10538,50136,50266,10209,10544,50424,50432,50528,50532,50527,50530,1453,928,180968,180979,181285,181286,181335,181137,181148,181159,180013,181204,181446,181447,181448,181449,182003,182004,182005,182006,182007,182008,182009,83,130104,130107,130066,130108,130364",
+      "groups": "lofish",
+      "skip_other": false,
       "max_poll_age_seconds": 480,
       "max_feed_age_seconds": 300,
       "local_monthly_cap": 500,
-      "skip_other": true,
       "quota_path": "data/moviodds_quota.json",
       "competitions": {}
     }

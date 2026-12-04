@@ -73,7 +73,7 @@ _SUPERCUOTA_PREFIX_RE = re.compile(r"^la\s+(?:gran\s+)?supercuota:\s*", re.IGNOR
 _PAREN_RE = re.compile(r"\(([^()]+)\)")
 _IGNORE_PARENS_PREFIX_RE = re.compile(r"^(?:antes|aplica|cuota|solo|max|m[aá]x)\b", re.IGNORECASE)
 _HARMLESS_NOTES_RE = re.compile(
-    r"\(\s*(?:sin\s+pr[oó]rroga(?:\s+ni\s+penaltis)?|tiempo\s+reglamentario|pr[oó]rroga\s+incluida|incl\.?\s*pr[oó]rroga|antes\s+[\d.,]+|aplica\s+[^)]+)\s*\)",
+    r"\(\s*(?:sin\s+pr[oó]rroga(?:\s+ni\s+penaltis)?|tiempo\s+reglamentario|pr[oó]rroga\s+incluida|incl\.?\s*pr[oó]rroga|antes\s+[\d.,]+)\s*\)",
     re.IGNORECASE,
 )
 
@@ -255,7 +255,6 @@ def parse_supercuota_event_and_sport(
         return None
 
     clean_prop = (title[: chosen_span[0]] + title[chosen_span[1] :]).strip()
-    clean_prop = _HARMLESS_NOTES_RE.sub("", clean_prop).strip()
     clean_prop = re.sub(r"\s+", " ", clean_prop).strip(" :-")
     if not clean_prop:
         return None
@@ -264,8 +263,10 @@ def parse_supercuota_event_and_sport(
         sport = "basketball"
     elif any(h in combined_low for h in _TENNIS_HINTS):
         sport = "tennis"
-    else:
+    elif any(h in combined_low for h in ("futbol", "soccer", "gol", "liga de campeones")):
         sport = "soccer"
+    else:
+        return None
     return sport, teams, clean_prop
 
 
@@ -282,6 +283,8 @@ def parse_supercuota_market(
     text_clean = _HARMLESS_NOTES_RE.sub(" ", prop_text.replace("\xa0", " ")).strip()
     text_clean = re.sub(r"\s+", " ", text_clean).strip()
     low_orig = _strip_accents_low(prop_text)
+    if sport == "basketball" and ("sin prorroga" in low_orig or "tiempo reglamentario" in low_orig):
+        return None  # Les variants estàndard de punts inclouen la pròrroga.
     low = _strip_accents_low(text_clean)
 
     if any(bad in low for bad in _COMBO_REJECT_PHRASES):

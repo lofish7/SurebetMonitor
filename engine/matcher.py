@@ -12,7 +12,9 @@ Evita falses surebets causades per:
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime
+from decimal import Decimal
+from math import isfinite
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from core import normalizer as N
@@ -30,6 +32,13 @@ _DEFAULT_TIME_TOLERANCE_SECONDS: Dict[str, float] = {
     "padel": 7200.0,
     "table_tennis": 3600.0,
 }
+
+_COMPLEMENTARY_MARKETS = {
+    "DOUBLE_CHANCE_1X_VS_2": ("HOME_OR_DRAW", N.SEL_AWAY),
+    "DOUBLE_CHANCE_X2_VS_1": ("DRAW_OR_AWAY", N.SEL_HOME),
+    "DOUBLE_CHANCE_12_VS_X": ("HOME_OR_AWAY", N.SEL_DRAW),
+}
+
 
 _EXPECTED_SELECTIONS: Dict[str, Tuple[str, ...]] = {
     N.MARKET_1X2: (N.SEL_HOME, N.SEL_DRAW, N.SEL_AWAY),
@@ -72,7 +81,6 @@ def _clusters_for_bucket(
     sport: str,
     similarity_threshold: float,
     max_diff_sec: float,
-    max_skew_seconds: float,
     allow_inversion: bool,
     allow_boosted_cross: bool,
 ) -> List[List[Dict[str, Any]]]:
@@ -96,8 +104,6 @@ def _clusters_for_bucket(
             rep = clusters[cid][0]
             if abs(b["ts"] - rep["ts"]) > max_diff_sec:
                 continue
-            if abs(b["captured_ts"] - rep["captured_ts"]) > max_skew_seconds:
-                continue
             if b["flags"] != rep["flags"]:
                 continue
             if b["player"] or rep["player"]:
@@ -111,6 +117,9 @@ def _clusters_for_bucket(
             inv = allow_inversion and N.teams_similar(b["c1"], rep["c2"], sport, similarity_threshold) and N.teams_similar(
                 b["c2"], rep["c1"], sport, similarity_threshold
             )
+            if b["handicap_line"] is not None:
+                direct = direct and b["handicap_line"] == rep["handicap_line"]
+                inv = inv and b["handicap_line"] == N.canonical_line(rep["handicap_line"], negate=True)
             if direct or inv:
                 placed_idx = cid
                 inverted_flag = inv and not direct
@@ -131,7 +140,7 @@ def _clusters_for_bucket(
 
 def _parse_player_selection(rec: OddsRecord) -> Tuple[Optional[str], str]:
     if rec.market_type == N.MARKET_PLAYER_PROP and "|" in rec.selection:
-        p, s = rec.selection.split("|", 1)
+        p, s = rec.selection.rsplit("|", 1)
         return p.strip(), s.strip()
     return None, rec.selection
 
@@ -141,189 +150,79 @@ def _flip_selection(sel: str) -> str:
         return N.SEL_AWAY
     if sel == N.SEL_AWAY:
         return N.SEL_HOME
-    if sel == "HOME_OR_DRAW":
-        return "DRAW_OR_AWAY"
-    if sel == "DRAW_OR_AWAY":
-        return "HOME_OR_DRAW"
-    return sel
-
-
-def _format_signed_handicap(raw_line: Optional[str], sel: str) -> Optional[str]:
-    if raw_line is None or sel not in (N.SEL_HOME, N.SEL_AWAY):
-        return None
-    try:
-        val = float(raw_line)
-    except (TypeError, ValueError):
-        return None
-    leg_val = val if sel == N.SEL_HOME else -val
-    if abs(leg_val) < 1e-9:
-        return "0.0"
-    return f"{leg_val:+.2f}".rstrip("0").rstrip(".")
+    return {"HOME_OR_DRAW": "DRAW_OR_AWAY", "DRAW_OR_AWAY": "HOME_OR_DRAW"}.get(sel, sel)
 
 
 def _are_rules_compatible(r1: Optional[str], r2: Optional[str], *, allow_boosted_cross: bool) -> bool:
     if r1 == r2:
         return True
-    # Mai barregem variants amb pagament anticipat incompatible (ex. betway_win-draw-win-1up)
-    # amb un mercat estàndard sense que siguin boosts explícits d'1 sol resultat o 0% marge.
-    promos_safe = {"winamax_supercuota", "betway_super_cuota", "jokerbet_boost", "bet365_no_2up", "bet365_2up"}
+    # Un avantatge de dos gols pot liquidar un guany abans del final i depèn de
+    # l'elegibilitat. Només els canvis de quota sense pagament anticipat són compatibles.
+    promos_safe = {"winamax_supercuota", "betway_super_cuota", "jokerbet_boost", "bet365_no_2up"}
     if allow_boosted_cross and (r1 in promos_safe or r1 is None) and (r2 in promos_safe or r2 is None):
         return True
     return False
 
 
-_DOUBLE_CHANCE_CROSS_PAIRS: Tuple[Tuple[str, str, str, str], ...] = (
-    ("DOUBLE_CHANCE_1X_VS_2", "HOME_OR_DRAW", N.SEL_AWAY, "1X"),
-    ("DOUBLE_CHANCE_X2_VS_1", "DRAW_OR_AWAY", N.SEL_HOME, "X2"),
-    ("DOUBLE_CHANCE_12_VS_X", "HOME_OR_AWAY", N.SEL_DRAW, "12"),
-)
+def _settlement_group(record: OddsRecord, sport: str) -> Optional[str]:
+    if sport in ("tennis", "padel"):
+        if record.settlement_rule and record.settlement_rule.startswith("tennis_retirement_"):
+            return record.settlement_rule
+        if (
+            sport == "tennis" and record.bookmaker in ("betfair_sportsbook", "jokerbet")
+            and record.market_type == N.MARKET_MONEYLINE and record.market_period in ("set_1", "set_2")
+            and not record.is_boosted and record.settlement_rule is None
+        ):
+            # Ambdues cases liquiden el set decidit i anul·len el set pendent per retirada.
+            return "tennis_retirement_set_completed"
+        return f"{sport}_retirement:{record.bookmaker}:{record.settlement_rule or ''}"
+    if (sport == "basketball" and record.market_type == N.MARKET_MONEYLINE
+            and record.market_period == "ft" and record.market_variant is None):
+        return f"basketball_overtime:{record.bookmaker}"
+    return record.settlement_rule
 
 
-def _find_double_chance_cross_opportunities(
-    dc_phase_buckets: Dict[Tuple[str, str], List[Dict[str, Any]]],
-    *,
-    similarity_threshold: float,
-    max_skew_seconds: float,
-    max_live_skew_seconds: float,
-    allow_boosted_cross: bool,
-    total_stake: float,
-    round_step: float,
-    min_roi: float,
-    seen_opps: set,
-) -> List[SurebetOpportunity]:
-    """Emparella Doble Oportunitat (1X/X2/12) contra la cama oposada de 1X2 (2/1/X)."""
-    out: List[SurebetOpportunity] = []
-    max_diff_sec = _DEFAULT_TIME_TOLERANCE_SECONDS.get("soccer", 1800.0)
+def _best_legs(cluster, expected, max_skew):
+    by_selection = defaultdict(list)
+    for bucket in cluster:
+        for original, record in bucket["quotes"].items():
+            selection = _flip_selection(original) if bucket["_inverted"] else original
+            if selection in expected:
+                by_selection[selection].append((record, bucket))
+    if not all(by_selection[sel] for sel in expected):
+        return None
 
-    for (phase, period), buckets in dc_phase_buckets.items():
-        has_dc = any(b["market_type"] == N.MARKET_DOUBLE_CHANCE for b in buckets)
-        has_1x2 = any(b["market_type"] == N.MARKET_1X2 for b in buckets)
-        if not (has_dc and has_1x2):
-            continue
-        buckets.sort(key=lambda x: x["ts"])
-        eff_skew = max_live_skew_seconds if phase == Phase.LIVE.value else max_skew_seconds
-        clusters = _clusters_for_bucket(
-            buckets,
-            "soccer",
-            similarity_threshold,
-            max_diff_sec,
-            eff_skew,
-            True,
-            allow_boosted_cross,
-        )
-        for cl in clusters:
-            if len({m["op_key"] for m in cl}) < 2:
-                continue
-            rep = next((m for m in cl if not m["is_single_boost"]), cl[0])
-            for prefix, dc_sel, opp_sel, dc_tag in _DOUBLE_CHANCE_CROSS_PAIRS:
-                best_dc_by_op: Dict[str, Tuple[float, Dict[str, Any]]] = {}
-                best_opp_by_op: Dict[str, Tuple[float, Dict[str, Any]]] = {}
-                for m in cl:
-                    aligned_odds = (
-                        {_flip_selection(k): v for k, v in m["odds"].items()}
-                        if m["_inverted"]
-                        else m["odds"]
-                    )
-                    opk = m["op_key"]
-                    if m["market_type"] == N.MARKET_DOUBLE_CHANCE and dc_sel in aligned_odds:
-                        val = aligned_odds[dc_sel]
-                        cur = best_dc_by_op.get(opk)
-                        if cur is None or val > cur[0] or (
-                            val == cur[0] and cur[1]["max_stake"] is not None and m["max_stake"] is None
-                        ):
-                            best_dc_by_op[opk] = (val, m)
-                    elif m["market_type"] == N.MARKET_1X2 and opp_sel in aligned_odds:
-                        val = aligned_odds[opp_sel]
-                        cur = best_opp_by_op.get(opk)
-                        if cur is None or val > cur[0] or (
-                            val == cur[0] and cur[1]["max_stake"] is not None and m["max_stake"] is None
-                        ):
-                            best_opp_by_op[opk] = (val, m)
+    def choose(earliest=None):
+        chosen = []
+        for selection in expected:
+            candidates = by_selection[selection]
+            if earliest is not None:
+                candidates = [
+                    pair for pair in candidates
+                    if 0 <= (pair[0].captured_at - earliest).total_seconds() <= max_skew
+                ]
+                if not candidates:
+                    return None
+            chosen.append(max(candidates, key=lambda pair: (
+                1 + (pair[0].decimal_odds - 1) * (1 - (pair[0].commission_rate or 0)),
+                pair[0].max_stake is None,
+                pair[0].captured_at,
+            )))
+        return chosen if len({b["op_key"] for _, b in chosen}) >= 2 else None
 
-                best_pair: Optional[Tuple[Tuple[float, Dict[str, Any]], Tuple[float, Dict[str, Any]]]] = None
-                best_prod = -1.0
-                for op_dc, dc_item in best_dc_by_op.items():
-                    for op_opp, opp_item in best_opp_by_op.items():
-                        if op_dc == op_opp:
-                            continue
-                        if not _are_rules_compatible(
-                            dc_item[1]["settlement_rule"],
-                            opp_item[1]["settlement_rule"],
-                            allow_boosted_cross=allow_boosted_cross,
-                        ):
-                            continue
-                        prod = dc_item[0] * opp_item[0]
-                        if prod > best_prod:
-                            best_prod = prod
-                            best_pair = (dc_item, opp_item)
-
-                if not best_pair:
-                    continue
-                (odd_dc, src_dc), (odd_opp, src_opp) = best_pair
-
-                dc_labels = {
-                    "HOME_OR_DRAW": f"1X ({rep['team1']} o Empate)",
-                    "DRAW_OR_AWAY": f"X2 (Empate o {rep['team2']})",
-                    "HOME_OR_AWAY": f"12 ({rep['team1']} o {rep['team2']})",
-                }
-                opp_labels = {
-                    N.SEL_HOME: f"1 ({rep['team1']})",
-                    N.SEL_AWAY: f"2 ({rep['team2']})",
-                    N.SEL_DRAW: "X (Empate)",
-                }
-                legs = []
-                cap_ts = []
-                for sel_key, lbl, oval, src in (
-                    (dc_sel, dc_labels[dc_sel], odd_dc, src_dc),
-                    (opp_sel, opp_labels[opp_sel], odd_opp, src_opp),
-                ):
-                    orig_sel = _flip_selection(sel_key) if src["_inverted"] else sel_key
-                    if src.get("captured_ts") is not None:
-                        cap_ts.append(src["captured_ts"])
-                    legs.append(
-                        {
-                            "bookmaker": src["bookmaker"],
-                            "selection": sel_key,
-                            "outcome_label": lbl,
-                            "odd": oval,
-                            "url": src["url"],
-                            "max_stake": src["max_stake"],
-                            "commission_rate": src["commission_rate"],
-                            "is_boosted": src["is_boosted"],
-                            "boost_label": src["boost_label"],
-                            "settlement_rule": src["settlement_rule"],
-                            "event_id": src.get("event_id"),
-                            "market_id": (src.get("market_ids") or {}).get(orig_sel),
-                            "captured_at": (src.get("captured_iso_by_sel") or {}).get(orig_sel),
-                        }
-                    )
-
-                title = f"{rep['team1']} vs {rep['team2']}"
-                eff_key = f"{prefix}|{period}" if period else prefix
-                opp = calculate_surebet(
-                    event_title=title,
-                    sport="soccer",
-                    market_key=eff_key,
-                    phase=phase,
-                    start_time_utc=rep["start_iso"],
-                    best_odds=legs,
-                    total_stake=total_stake,
-                    round_step=round_step,
-                    market_period=period or "ft",
-                    market_line=None,
-                )
-                if opp and opp.roi_percent >= min_roi:
-                    if phase == Phase.LIVE.value and len(cap_ts) >= 2:
-                        skew_s = max(cap_ts) - min(cap_ts)
-                        if skew_s > 8.0:
-                            opp.warnings.append(
-                                f"Directe: diferència de captura de {skew_s:.0f}s entre cases; verificar quotes en viu abans d'operar."
-                            )
-                    dedup = (opp.sport, opp.event_title, opp.market_key, opp.phase)
-                    if dedup not in seen_opps:
-                        seen_opps.add(dedup)
-                        out.append(opp)
-    return out
+    best = choose()
+    if best:
+        times = [r.captured_at for r, _ in best]
+        if (max(times) - min(times)).total_seconds() <= max_skew:
+            return best
+    # Si la millor combinació té massa desfasament, prova les captures dins de cada finestra.
+    starts = {r.captured_at for candidates in by_selection.values() for r, _ in candidates}
+    options = (choose(start) for start in sorted(starts, reverse=True))
+    return min(
+        (legs for legs in options if legs),
+        key=lambda legs: sum(1 / (1 + (r.decimal_odds - 1) * (1 - (r.commission_rate or 0))) for r, _ in legs),
+        default=None,
+    )
 
 
 def find_arbitrage_opportunities(
@@ -334,8 +233,8 @@ def find_arbitrage_opportunities(
     min_roi: float = 0.0,
     similarity_threshold: float = 75.0,
     max_odds_age_seconds: float = 480.0,
-    max_live_age_seconds: float = 15.0,
     max_skew_seconds: float = 300.0,
+    max_live_age_seconds: float = 15.0,
     max_live_skew_seconds: float = 8.0,
     allow_boosted_cross: bool = True,
     now_utc: Optional[datetime] = None,
@@ -344,40 +243,45 @@ def find_arbitrage_opportunities(
     now = now_utc or utcnow()
 
     # 1. Filtre estricte d'estat, frescor i agrupació en mercats complets per (bookmaker, event, mercat)
-    grouped_events: Dict[Tuple[str, str, str, str, str, Optional[str], Optional[str]], Dict[str, Any]] = {}
+    grouped_events: Dict[tuple, Dict[str, Any]] = {}
 
     for r in records:
-        if r.odds_status is not OddsStatus.ACTIVE or r.decimal_odds is None or r.decimal_odds <= 1.01:
+        if (r.odds_status is not OddsStatus.ACTIVE or r.decimal_odds is None
+                or not isfinite(r.decimal_odds) or r.decimal_odds <= 1.01):
             continue
-        if r.market_type not in _EXPECTED_SELECTIONS and r.market_type not in (
-            N.MARKET_PLAYER_PROP,
-            N.MARKET_DOUBLE_CHANCE,
-        ):
+        if r.market_type not in _EXPECTED_SELECTIONS and r.market_type not in (N.MARKET_PLAYER_PROP, N.MARKET_DOUBLE_CHANCE):
             continue
         if r.start_time_utc is None or not r.participants or len(r.participants) < 2:
             continue
 
         # Control estricte de frescor (mai quotes velles de memòria cau)
         age_cap = (now - r.captured_at).total_seconds()
-        eff_max_age = max_live_age_seconds if r.phase is Phase.LIVE else max_odds_age_seconds
-        if age_cap < -300.0 or age_cap > eff_max_age:
+        age_limit = max_live_age_seconds if r.phase == Phase.LIVE else max_odds_age_seconds
+        if age_cap < (-1.0 if r.phase == Phase.LIVE else -5.0) or age_cap > age_limit:
             continue
         if r.source_updated_at is not None:
             age_src = (now - r.source_updated_at).total_seconds()
             if age_src < -300.0:
                 continue
 
+        if r.phase == Phase.UNKNOWN or not r.market_period:
+            continue
+        market_key = r.market_key
+        line = N.canonical_line(r.market_line)
+        if r.market_type in (N.MARKET_HANDICAP, N.MARKET_OVER_UNDER, N.MARKET_PLAYER_PROP):
+            # L'arrodoniment a quotes equitatives no modela la liquidació dividida de quarts de punt.
+            if line is None or Decimal(line) % Decimal("0.5") != 0:
+                continue
+            market_key = f"{market_key.rsplit(':', 1)[0]}:{line}"
+        if r.market_type == N.MARKET_HANDICAP and not r.market_variant:
+            continue
+        handicap_line = line if r.market_type == N.MARKET_HANDICAP else None
         player_name, clean_sel = _parse_player_selection(r)
         canon_sport = _canonical_sport(r.sport)
+        settlement_group = _settlement_group(r, canon_sport)
         group_id = (
-            r.bookmaker,
-            str(r.event_id or ""),
-            canon_sport,
-            r.phase.value,
-            r.market_key,
-            r.settlement_rule,
-            r.is_boosted,
-            player_name,
+            r.bookmaker, r.event_id, r.market_id, canon_sport, r.phase.value,
+            market_key, settlement_group, r.is_boosted, player_name,
         )
         ev_bucket = grouped_events.get(group_id)
         if ev_bucket is None:
@@ -388,14 +292,15 @@ def find_arbitrage_opportunities(
             ev_bucket = {
                 "bookmaker": r.bookmaker,
                 "op_key": _operator_key(r.bookmaker),
-                "event_id": str(r.event_id or ""),
                 "sport": canon_sport,
                 "phase": r.phase.value,
+                "competition": r.competition,
                 "market_type": r.market_type,
-                "market_key": r.market_key,
-                "settlement_rule": r.settlement_rule,
-                "period": r.market_period or "ft",
-                "line": r.market_line,
+                "market_key": market_key,
+                "handicap_line": handicap_line,
+                "period": r.market_period,
+                "settlement_rule": settlement_group,
+                "event_id": r.event_id,
                 "player": player_name,
                 "team1": r.participants[0],
                 "team2": r.participants[1],
@@ -404,60 +309,53 @@ def find_arbitrage_opportunities(
                 "flags": N.extract_category_flags(f"{r.participants[0]} || {r.participants[1]}", r.competition),
                 "ts": r.start_time_utc.timestamp(),
                 "start_iso": r.start_time_utc.isoformat(),
-                "captured_ts": r.captured_at.timestamp(),
-                "url": r.event_url,
-                "commission_rate": float(r.commission_rate or 0.0),
                 "is_boosted": r.is_boosted,
-                "max_stake": r.max_stake,
-                "boost_label": r.boost_label,
-                "odds": {},
-                "market_ids": {},
-                "captured_iso_by_sel": {},
+                "quotes": {},
             }
             grouped_events[group_id] = ev_bucket
 
-        # Guardem la millor quota activa per selecció dins del mateix mercat/esdeveniment
-        prev = ev_bucket["odds"].get(clean_sel)
-        if prev is None or r.decimal_odds > prev:
-            ev_bucket["odds"][clean_sel] = r.decimal_odds
-            ev_bucket["market_ids"][clean_sel] = str(r.market_id or "")
-            ev_bucket["captured_iso_by_sel"][clean_sel] = r.captured_at.isoformat()
-            if r.max_stake is not None:
-                ev_bucket["max_stake"] = r.max_stake
-            if r.boost_label is not None:
-                ev_bucket["boost_label"] = r.boost_label
+        if not ev_bucket["competition"] and r.competition:
+            ev_bucket["competition"] = r.competition
+        prev = ev_bucket["quotes"].get(clean_sel)
+        if prev is None or (r.decimal_odds, r.captured_at) > (prev.decimal_odds, prev.captured_at):
+            ev_bucket["quotes"][clean_sel] = r
 
-    # 2. Només conservem mercats complets (o single-leg promocionals / milestones Player Prop OVER)
+    # 2. Només conservem mercats complets (o single-leg promocionals explícits)
     by_market_bucket: Dict[Tuple[str, str, str], List[Dict[str, Any]]] = defaultdict(list)
-    dc_phase_buckets: Dict[Tuple[str, str], List[Dict[str, Any]]] = defaultdict(list)
     for b in grouped_events.values():
-        if b["market_type"] == N.MARKET_PLAYER_PROP:
-            expected: Tuple[str, ...] = (N.SEL_OVER, N.SEL_UNDER)
-        elif b["market_type"] == N.MARKET_DOUBLE_CHANCE:
-            expected = ("HOME_OR_DRAW", "HOME_OR_AWAY", "DRAW_OR_AWAY")
-        else:
-            expected = _EXPECTED_SELECTIONS[b["market_type"]]
-
-        has_all = set(expected).issubset(b["odds"].keys())
-        is_single_boost = b["is_boosted"] and len(b["odds"]) == 1
+        # Cada parella cobreix exactament 1, X i 2, dins del mateix període.
+        if (b["sport"] == "soccer" and b["market_type"] in (N.MARKET_DOUBLE_CHANCE, N.MARKET_1X2)
+                and b["market_key"] in (f"1X2:{b['period']}", f"DOUBLE_CHANCE:{b['period']}")):
+            for market, pair in _COMPLEMENTARY_MARKETS.items():
+                selection = pair[0] if b["market_type"] == N.MARKET_DOUBLE_CHANCE else pair[1]
+                if selection in b["quotes"]:
+                    key = f"{market}|{b['period']}"
+                    by_market_bucket[(b["sport"], b["phase"], key)].append({
+                        **b, "market_key": key, "expected": pair, "is_single_boost": b["is_boosted"],
+                        "quotes": {selection: b["quotes"][selection]},
+                    })
+        if b["market_type"] == N.MARKET_DOUBLE_CHANCE:
+            continue
+        expected = (
+            (N.SEL_OVER, N.SEL_UNDER)
+            if b["market_type"] == N.MARKET_PLAYER_PROP
+            else _EXPECTED_SELECTIONS[b["market_type"]]
+        )
+        has_all = set(expected).issubset(b["quotes"].keys())
+        is_single_boost = b["is_boosted"] and len(b["quotes"]) == 1
         is_milestone_over = (
             b["market_type"] == N.MARKET_PLAYER_PROP
-            and N.SEL_OVER in b["odds"]
-            and len(b["odds"]) == 1
+            and N.SEL_OVER in b["quotes"]
+            and len(b["quotes"]) == 1
         )
         if not has_all and not is_single_boost and not is_milestone_over:
             continue
         b["expected"] = expected
-        b["is_single_boost"] = is_single_boost
-
-        if b["sport"] == "soccer" and b["period"] in ("ft", "1h", "2h") and b["market_type"] in (
-            N.MARKET_1X2,
-            N.MARKET_DOUBLE_CHANCE,
-        ):
-            dc_phase_buckets[(b["phase"], b["period"])].append(b)
-        if b["market_type"] == N.MARKET_DOUBLE_CHANCE:
-            continue
-        by_market_bucket[(b["sport"], b["phase"], b["market_key"])].append(b)
+        b["is_single_boost"] = is_single_boost or is_milestone_over
+        key = b["market_key"]
+        if b["handicap_line"] is not None:
+            key = f"{key.rsplit(':', 1)[0]}:{b['handicap_line'].lstrip('-')}"
+        by_market_bucket[(b["sport"], b["phase"], key)].append(b)
 
     opportunities: List[SurebetOpportunity] = []
     seen_opps: set = set()
@@ -465,11 +363,8 @@ def find_arbitrage_opportunities(
     for (sport, phase, market_key), buckets in by_market_bucket.items():
         buckets.sort(key=lambda x: x["ts"])
         max_diff_sec = _DEFAULT_TIME_TOLERANCE_SECONDS.get(sport, 1800.0)
-        allow_inversion = not (
-            market_key.startswith(N.MARKET_HANDICAP) or "_home" in market_key or "_away" in market_key
-        )
-
-        eff_skew = max_live_skew_seconds if phase == Phase.LIVE.value else max_skew_seconds
+        allow_inversion = "_home" not in market_key and "_away" not in market_key and not market_key.startswith("DOUBLE_CHANCE_")
+        max_skew = max_live_skew_seconds if phase == Phase.LIVE.value else max_skew_seconds
 
         # Clústers d'esdeveniments equivalents entre cases diferents (índex invertit per tokens)
         clusters = _clusters_for_bucket(
@@ -477,7 +372,6 @@ def find_arbitrage_opportunities(
             sport,
             similarity_threshold,
             max_diff_sec,
-            eff_skew,
             allow_inversion,
             allow_boosted_cross,
         )
@@ -485,66 +379,46 @@ def find_arbitrage_opportunities(
         for cl in clusters:
             if len({m["op_key"] for m in cl}) < 2:
                 continue
-            rep = next((m for m in cl if not m["is_single_boost"]), cl[0])
+            rep = cl[0]
             expected = rep["expected"]
 
-            best_for_sel: Dict[str, Tuple[float, Dict[str, Any]]] = {}
-            for m in cl:
-                aligned_odds = (
-                    {_flip_selection(k): v for k, v in m["odds"].items()}
-                    if m["_inverted"]
-                    else m["odds"]
-                )
-                for sel in expected:
-                    if sel not in aligned_odds:
-                        continue
-                    val = aligned_odds[sel]
-                    cur = best_for_sel.get(sel)
-                    if cur is None or val > cur[0] or (
-                        val == cur[0] and cur[1]["max_stake"] is not None and m["max_stake"] is None
-                    ):
-                        best_for_sel[sel] = (val, m)
-
-            if not set(expected).issubset(best_for_sel.keys()):
-                continue
-            if len({best_for_sel[s][1]["op_key"] for s in expected}) < 2:
+            chosen = _best_legs(cl, expected, max_skew)
+            if chosen is None:
                 continue
 
             legs = []
-            cap_ts = []
-            for sel in expected:
-                odd_val, src = best_for_sel[sel]
+            for sel, (record, src) in zip(expected, chosen):
                 orig_sel = _flip_selection(sel) if src["_inverted"] else sel
-                label = (
-                    f"{sel} ({src['player']})" if src["player"]
-                    else (f"1 ({rep['team1']})" if sel == N.SEL_HOME else (f"2 ({rep['team2']})" if sel == N.SEL_AWAY else sel))
-                )
-                if rep["market_type"] == N.MARKET_HANDICAP:
-                    h_signed = _format_signed_handicap(rep["line"], sel)
-                    if h_signed is not None:
-                        label = f"{label} {h_signed}"
-                if src.get("captured_ts") is not None:
-                    cap_ts.append(src["captured_ts"])
-                legs.append(
-                    {
-                        "bookmaker": src["bookmaker"],
-                        "selection": sel,
-                        "outcome_label": label,
-                        "odd": odd_val,
-                        "url": src["url"],
-                        "max_stake": src["max_stake"],
-                        "commission_rate": src["commission_rate"],
-                        "is_boosted": src["is_boosted"],
-                        "boost_label": src["boost_label"],
-                        "settlement_rule": src["settlement_rule"],
-                        "event_id": src.get("event_id"),
-                        "market_id": (src.get("market_ids") or {}).get(orig_sel),
-                        "captured_at": (src.get("captured_iso_by_sel") or {}).get(orig_sel),
-                    }
-                )
+                label = sel
+                if src["player"]:
+                    label = f"{sel} ({src['player']})"
+                elif sel == N.SEL_HOME:
+                    label = f"1 ({rep['team1']})"
+                elif sel == N.SEL_AWAY:
+                    label = f"2 ({rep['team2']})"
+                selection_line = N.canonical_line(record.market_line)
+                if record.market_type == N.MARKET_HANDICAP:
+                    selection_line = N.canonical_line(selection_line, negate=orig_sel == N.SEL_AWAY)
+                    if selection_line is not None:
+                        label += f" {float(selection_line):+g}"
+                legs.append({
+                    "bookmaker": record.bookmaker, "selection": sel, "outcome_label": label,
+                    "odd": record.decimal_odds, "url": record.event_url, "max_stake": record.max_stake,
+                    "commission_rate": record.commission_rate, "is_boosted": record.is_boosted,
+                    "boost_label": record.boost_label,
+                    "settlement_rule": record.settlement_rule or (
+                        src["settlement_rule"] if src["settlement_rule"] == "tennis_retirement_set_completed" else None
+                    ),
+                    "event_id": src["event_id"], "market_id": record.market_id,
+                    "captured_at": record.captured_at.isoformat(), "selection_id": record.selection_id,
+                    "source_updated_at": record.source_updated_at.isoformat() if record.source_updated_at else None,
+                    "original_selection": record.selection, "selection_line": selection_line,
+                })
 
             title = f"{rep['team1']} vs {rep['team2']}"
-            eff_key = f"{market_key}|{rep['player']}" if rep["player"] else market_key
+            eff_key = rep["market_key"]
+            if rep["player"]:
+                eff_key = f"{eff_key}|{rep['player']}"
             opp = calculate_surebet(
                 event_title=title,
                 sport=sport,
@@ -554,35 +428,22 @@ def find_arbitrage_opportunities(
                 best_odds=legs,
                 total_stake=total_stake,
                 round_step=round_step,
-                market_period=rep["period"],
-                market_line=rep["line"],
             )
             if opp and opp.roi_percent >= min_roi:
-                if phase == Phase.LIVE.value and len(cap_ts) >= 2:
-                    skew_s = max(cap_ts) - min(cap_ts)
-                    if skew_s > 8.0:
-                        opp.warnings.append(
-                            f"Directe: diferència de captura de {skew_s:.0f}s entre cases; verificar quotes en viu abans d'operar."
-                        )
+                opp.market_period = rep["period"]
+                opp.market_line = rep["market_key"].rsplit(":", 1)[1] if rep["market_type"] in (N.MARKET_HANDICAP, N.MARKET_OVER_UNDER, N.MARKET_PLAYER_PROP) else None
+                opp.competition = rep["competition"] or next(
+                    (m["competition"] for m in cl if m["competition"]), None
+                )
+                if rep["market_key"].startswith(f"{N.MARKET_MONEYLINE}:dnb:") or (
+                    rep["market_type"] in (N.MARKET_HANDICAP, N.MARKET_OVER_UNDER, N.MARKET_PLAYER_PROP)
+                    and Decimal(rep["market_key"].rsplit(":", 1)[1]) % 1 == 0
+                ):
+                    opp.warnings.append("Una liquidació nul·la pot retornar les apostes sense benefici.")
                 dedup = (opp.sport, opp.event_title, opp.market_key, opp.phase)
                 if dedup not in seen_opps:
                     seen_opps.add(dedup)
                     opportunities.append(opp)
-
-    if dc_phase_buckets:
-        opportunities.extend(
-            _find_double_chance_cross_opportunities(
-                dc_phase_buckets,
-                similarity_threshold=similarity_threshold,
-                max_skew_seconds=max_skew_seconds,
-                max_live_skew_seconds=max_live_skew_seconds,
-                allow_boosted_cross=allow_boosted_cross,
-                total_stake=total_stake,
-                round_step=round_step,
-                min_roi=min_roi,
-                seen_opps=seen_opps,
-            )
-        )
 
     opportunities.sort(key=lambda o: o.roi_percent, reverse=True)
     return opportunities

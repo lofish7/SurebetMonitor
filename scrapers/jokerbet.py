@@ -15,6 +15,7 @@ import re
 import threading
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import urlencode
@@ -24,7 +25,7 @@ from core.backoff import run_with_retries
 from core.config import AppConfig, ScraperConfig
 from core.errors import BlockedError, NetworkError, ParseError, RateLimitedError
 from core.http_client import fetch_text_curl
-from core.schemas import OddsRecord, OddsStatus, Phase
+from core.schemas import OddsRecord, OddsStatus, Phase, utcnow
 from scrapers.base import BaseScraper
 
 logger = logging.getLogger(__name__)
@@ -125,10 +126,9 @@ _MARKET_TYPE_SPEC: Dict[int, Tuple[str, str, Optional[str]]] = {
     219: (N.MARKET_MONEYLINE, "ft", None),
     406: (N.MARKET_MONEYLINE, "ft", None),
     202: (N.MARKET_MONEYLINE, "set_1", None),
-    203: (N.MARKET_HANDICAP, "set_1", "games"),
-    204: (N.MARKET_OVER_UNDER, "set_1", "games"),
+    203: (N.MARKET_MONEYLINE, "set_2", None),
+    204: (N.MARKET_MONEYLINE, "set_3", None),
     11: (N.MARKET_MONEYLINE, "ft", "dnb"),
-    64: (N.MARKET_MONEYLINE, "1h", "dnb"),
     86: (N.MARKET_MONEYLINE, "2h", "dnb"),
     459: (N.MARKET_MONEYLINE, "p1", "dnb"),
     16: (N.MARKET_HANDICAP, "ft", "__sport__"),
@@ -137,57 +137,58 @@ _MARKET_TYPE_SPEC: Dict[int, Tuple[str, str, Optional[str]]] = {
     223: (N.MARKET_HANDICAP, "ft", "points"),
     410: (N.MARKET_HANDICAP, "ft", "goals"),
     66: (N.MARKET_HANDICAP, "1h", "__sport__"),
-    88: (N.MARKET_HANDICAP, "2h", "__sport__"),
     460: (N.MARKET_HANDICAP, "p1", "goals"),
     176: (N.MARKET_HANDICAP, "1h", "corners"),
     18: (N.MARKET_OVER_UNDER, "ft", "__sport__"),
     189: (N.MARKET_OVER_UNDER, "ft", "games"),
-    190: (N.MARKET_OVER_UNDER, "ft", "games_home"),
-    191: (N.MARKET_OVER_UNDER, "ft", "games_away"),
     225: (N.MARKET_OVER_UNDER, "ft", "points"),
     314: (N.MARKET_OVER_UNDER, "ft", "sets"),
     68: (N.MARKET_OVER_UNDER, "1h", "__sport__"),
-    69: (N.MARKET_OVER_UNDER, "1h", "__sport___home"),
-    70: (N.MARKET_OVER_UNDER, "1h", "__sport___away"),
     90: (N.MARKET_OVER_UNDER, "2h", "__sport__"),
-    91: (N.MARKET_OVER_UNDER, "2h", "__sport___home"),
-    92: (N.MARKET_OVER_UNDER, "2h", "__sport___away"),
     446: (N.MARKET_OVER_UNDER, "p1", "goals"),
     166: (N.MARKET_OVER_UNDER, "ft", "corners"),
     167: (N.MARKET_OVER_UNDER, "ft", "corners_home"),
     168: (N.MARKET_OVER_UNDER, "ft", "corners_away"),
     177: (N.MARKET_OVER_UNDER, "1h", "corners"),
-    178: (N.MARKET_OVER_UNDER, "1h", "corners_home"),
-    179: (N.MARKET_OVER_UNDER, "1h", "corners_away"),
     139: (N.MARKET_OVER_UNDER, "ft", "cards"),
     140: (N.MARKET_OVER_UNDER, "ft", "cards_home"),
     141: (N.MARKET_OVER_UNDER, "ft", "cards_away"),
     152: (N.MARKET_OVER_UNDER, "1h", "cards"),
-    153: (N.MARKET_OVER_UNDER, "1h", "cards_home"),
-    154: (N.MARKET_OVER_UNDER, "1h", "cards_away"),
     19: (N.MARKET_OVER_UNDER, "ft", "goals_home"),
     20: (N.MARKET_OVER_UNDER, "ft", "goals_away"),
     227: (N.MARKET_OVER_UNDER, "ft", "points_home"),
     228: (N.MARKET_OVER_UNDER, "ft", "points_away"),
-    2256: (N.MARKET_OVER_UNDER, "ft", "threes"),
-    2257: (N.MARKET_OVER_UNDER, "ft", "threes_home"),
-    2258: (N.MARKET_OVER_UNDER, "ft", "threes_away"),
-    2264: (N.MARKET_OVER_UNDER, "ft", "assists"),
-    2265: (N.MARKET_OVER_UNDER, "ft", "assists_home"),
-    2266: (N.MARKET_OVER_UNDER, "ft", "assists_away"),
     15739: (N.MARKET_OVER_UNDER, "ft", "offsides"),
     15730: (N.MARKET_OVER_UNDER, "ft", "offsides_home"),
     15731: (N.MARKET_OVER_UNDER, "ft", "offsides_away"),
     29: (N.MARKET_BTTS, "ft", None),
     75: (N.MARKET_BTTS, "1h", None),
     95: (N.MARKET_BTTS, "2h", None),
-    26: (N.MARKET_ODD_EVEN, "ft", "goals"),
-    74: (N.MARKET_ODD_EVEN, "1h", "__sport__"),
-    94: (N.MARKET_ODD_EVEN, "2h", "__sport__"),
     229: (N.MARKET_ODD_EVEN, "ft", "__sport__"),
-    198: (N.MARKET_ODD_EVEN, "ft", "games"),
+    94: (N.MARKET_ODD_EVEN, "2h", "__sport__"),
     172: (N.MARKET_ODD_EVEN, "ft", "corners"),
     183: (N.MARKET_ODD_EVEN, "1h", "corners"),
+    64: (N.MARKET_MONEYLINE, "1h", "dnb"),
+    88: (N.MARKET_HANDICAP, "2h", "__sport__"),
+    190: (N.MARKET_OVER_UNDER, "ft", "games_home"),
+    191: (N.MARKET_OVER_UNDER, "ft", "games_away"),
+    69: (N.MARKET_OVER_UNDER, "1h", "__sport___home"),
+    70: (N.MARKET_OVER_UNDER, "1h", "__sport___away"),
+    91: (N.MARKET_OVER_UNDER, "2h", "__sport___home"),
+    92: (N.MARKET_OVER_UNDER, "2h", "__sport___away"),
+    178: (N.MARKET_OVER_UNDER, "1h", "corners_home"),
+    179: (N.MARKET_OVER_UNDER, "1h", "corners_away"),
+    153: (N.MARKET_OVER_UNDER, "1h", "cards_home"),
+    154: (N.MARKET_OVER_UNDER, "1h", "cards_away"),
+    2256: (N.MARKET_OVER_UNDER, "ft", "threes"),
+    2257: (N.MARKET_OVER_UNDER, "ft", "threes_home"),
+    2258: (N.MARKET_OVER_UNDER, "ft", "threes_away"),
+    2264: (N.MARKET_OVER_UNDER, "ft", "assists"),
+    2265: (N.MARKET_OVER_UNDER, "ft", "assists_home"),
+    2266: (N.MARKET_OVER_UNDER, "ft", "assists_away"),
+    26: (N.MARKET_ODD_EVEN, "ft", "goals"),
+    74: (N.MARKET_ODD_EVEN, "1h", "__sport__"),
+    198: (N.MARKET_ODD_EVEN, "ft", "games"),
 }
 
 
@@ -343,11 +344,13 @@ class JokerbetScraper(BaseScraper):
 
     # ---------------------------------------------------------------- transport
 
-    def _fetch_json(self, url: str) -> Tuple[Optional[Dict[str, Any]], str]:
+    def _fetch_json(self, url: str, *, verification: bool = False) -> Tuple[Optional[Dict[str, Any]], str]:
         http_cfg = self.config.http
 
-        def attempt() -> str:
-            result = fetch_text_curl(url, timeout=http_cfg.curl_timeout_seconds)
+        def attempt() -> Optional[str]:
+            result = fetch_text_curl(url, timeout=10.0 if verification else http_cfg.curl_timeout_seconds)
+            if verification and result.status in (404, 410) and result.error != "blocked":
+                return None
             with self._bytes_lock:
                 self._last_bytes_transferred += result.bytes_transferred or 0
             if result.error == "blocked":
@@ -362,13 +365,15 @@ class JokerbetScraper(BaseScraper):
 
         raw_text = run_with_retries(
             attempt,
-            max_attempts=http_cfg.max_attempts,
+            max_attempts=1 if verification else http_cfg.max_attempts,
             base=http_cfg.backoff_base_seconds,
             max_backoff=http_cfg.backoff_max_seconds,
             on_retry=lambda n, msg, wait: logger.warning(
                 "Jokerbet retry %d: %s (esperant %.1fs)", n, msg, wait
             ),
         )
+        if raw_text is None:
+            return None, "not_found"
         try:
             payload = json.loads(raw_text)
         except json.JSONDecodeError as exc:
@@ -403,32 +408,26 @@ class JokerbetScraper(BaseScraper):
         o_type_id = odd.get("typeId")
 
         line_raw = odd.get("sv") if odd.get("sv") is not None else market.get("sv")
-        if line_raw is not None:
-            parts_sv = [p.strip() for p in str(line_raw).split("|")]
-            if len(parts_sv) >= 2 and m_type_id == 204 and "." in parts_sv[1] and "." not in parts_sv[0]:
-                line = parts_sv[1]
-            else:
-                line = parts_sv[0]
-        else:
-            line = None
+        line = str(line_raw).strip().split("|", 1)[0] if line_raw is not None else None
 
-        spec = _MARKET_TYPE_SPEC.get(int(m_type_id)) if m_type_id is not None else None
+        type_id = int(m_type_id) if str(m_type_id).isdigit() else None
+        spec = _MARKET_TYPE_SPEC.get(type_id)
         if spec is not None:
             mtype, period, variant_override = spec
-            if int(m_type_id) == 202 and ("2º set" in m_name_low or "2nd set" in m_name_low or "2o set" in m_name_low):
-                period = "set_2"
-            if int(m_type_id) == 204 and ("2º set" in m_name_low or "2nd set" in m_name_low or "2o set" in m_name_low):
-                period = "set_2"
-            if mtype == N.MARKET_MONEYLINE and sport_slug == "basketball" and variant_override is None:
+            variant = self._sport_variant(sport_slug) if variant_override == "__sport__" else variant_override
+            if variant_override and variant_override.startswith("__sport___"):
+                metric = self._sport_variant(sport_slug)
+                variant = metric + variant_override[len("__sport__"):] if metric else None
+                if not metric:
+                    mtype = N.MARKET_OTHER
+            if type_id == 219 and sport_slug == "basketball":
                 variant = "incl_ot"
-            elif variant_override == "__sport__":
-                variant = self._sport_variant(sport_slug)
-            elif variant_override in ("__sport___home", "__sport___away"):
-                base_v = self._sport_variant(sport_slug)
-                suf = "_home" if variant_override.endswith("_home") else "_away"
-                variant = f"{base_v}{suf}" if base_v else None
-            else:
-                variant = variant_override
+            if type_id in (203, 204):
+                label = N._clean_label(m_name)
+                ordinal = "2|segundo" if type_id == 203 else "3|tercer"
+                number = "2" if type_id == 203 else "3"
+                if sport_slug != "tennis" or not re.search(rf"\b(?:set {number}|(?:{ordinal})\w* set)\b", label):
+                    mtype = N.MARKET_OTHER
 
             sel: Optional[str] = None
             if mtype == N.MARKET_1X2:
@@ -458,8 +457,7 @@ class JokerbetScraper(BaseScraper):
                         sel = N.SEL_HOME
                     elif N.normalize_team_name(participants[1]) in norm_o:
                         sel = N.SEL_AWAY
-                if line is None:
-                    line = N.extract_line(o_name)
+                line = N.home_handicap_line(sel, o_name, label=True)
             elif mtype == N.MARKET_OVER_UNDER:
                 sel = _TOTAL_ODD_TYPE_MAP.get(o_type_id) or N.canonical_selection(o_name, N.MARKET_OVER_UNDER)
                 if sel not in (N.SEL_OVER, N.SEL_UNDER):
@@ -716,7 +714,9 @@ class JokerbetScraper(BaseScraper):
         *,
         phase: Phase = Phase.PREMATCH,
         raw_ref: Optional[str] = None,
+        strict: bool = False,
     ) -> List[OddsRecord]:
+        captured_at = utcnow()
         if not isinstance(payload, dict) or payload.get("id") is None:
             raise ParseError("Jokerbet GetEventDetails sense 'id' d'esdeveniment")
         if not isinstance(payload.get("markets"), list) or not isinstance(payload.get("odds"), list):
@@ -746,6 +746,12 @@ class JokerbetScraper(BaseScraper):
         all_markets.extend(m for m in payload.get("markets") or [] if isinstance(m, dict))
         all_markets.extend(m for m in payload.get("childMarkets") or [] if isinstance(m, dict))
 
+        if strict and (
+            any(not isinstance(item, dict) or item.get("id") is None for item in payload["odds"])
+            or any(not isinstance(item, dict) or item.get("id") is None for item in payload["markets"])
+        ):
+            raise ParseError("Jokerbet: mercats o seleccions invàlids al detall")
+
         seen_odd_ids: Set[int] = set()
         seen_keys: Set[Tuple[str, str, str]] = set()
         records: List[OddsRecord] = []
@@ -756,6 +762,8 @@ class JokerbetScraper(BaseScraper):
                     continue
                 odd = odds_by_id.get(oid)
                 if not odd:
+                    if strict:
+                        raise ParseError("Jokerbet: falta una selecció del detall")
                     continue
                 seen_odd_ids.add(oid)
                 rec = self._build_record(
@@ -771,9 +779,32 @@ class JokerbetScraper(BaseScraper):
                     seen_keys=seen_keys,
                 )
                 if rec is not None:
-                    records.append(rec)
+                    records.append(replace(rec, captured_at=captured_at))
 
         return records
+
+    def fetch_event(
+        self, event_id: str, *, market_id: Optional[str] = None,
+        sport: Optional[str] = None, phase: Phase = Phase.PREMATCH,
+    ) -> Optional[list[OddsRecord]]:
+        def check() -> list[OddsRecord]:
+            payload, raw_ref = self._fetch_json(self.build_event_details_url(int(event_id)), verification=True)
+            if payload is None and raw_ref == "not_found":
+                return []
+            if payload is None or str(payload.get("id")) != event_id:
+                raise ParseError("Jokerbet: el detall no identifica l'esdeveniment")
+            actual_phase = (
+                Phase.LIVE if payload.get("isLive") is True
+                else Phase.PREMATCH if payload.get("isLive") is False else phase
+            )
+            records = self.parse_event_details(payload, phase=actual_phase, raw_ref=raw_ref, strict=True)
+            return [
+                r for r in records
+                if (market_id is None or r.market_id == market_id)
+                and (not self._options.get("skip_other", False) or r.market_type != N.MARKET_OTHER)
+            ]
+
+        return self._run_event_check(check)
 
     # ---------------------------------------------------------------- discovery
 
@@ -827,7 +858,7 @@ class JokerbetScraper(BaseScraper):
         batch_size = max(1, int(self._options.get("champ_batch_size", 25)))
         include_live = bool(self._options.get("include_live", True))
         selected = self._selected_sport_ids()
-        need_summary = True
+        need_summary = not self._options.get("fetch_event_details", True)
 
         event_phases: Dict[int, Phase] = {}
         fallback_by_event: Dict[int, List[OddsRecord]] = {}
@@ -918,59 +949,20 @@ class JokerbetScraper(BaseScraper):
         with self._bytes_lock:
             self._last_bytes_transferred = 0
 
-        skip_other = bool(self._options.get("skip_other", False))
         event_phases, summary_records = self.discover_events()
         if not event_phases:
-            return []
+            return summary_records
 
         if not self._options.get("fetch_event_details", True):
-            return [r for r in summary_records if not (skip_other and r.market_type == N.MARKET_OTHER and not r.is_boosted)]
+            return summary_records
 
         max_details = int(self._options.get("max_event_details", 0))
-        # Prioritzem prematch propers equilibrats per esport (futbol, basquet, tennis)
-        by_eid_meta: Dict[int, Tuple[int, float, str]] = {}
-        for r in summary_records:
-            if not r.event_id:
-                continue
-            eid_i = int(r.event_id)
-            if eid_i in by_eid_meta:
-                continue
-            ph_r = 0 if r.phase is Phase.PREMATCH else 1
-            ts_r = r.start_time_utc.timestamp() if r.start_time_utc else 9e12
-            by_eid_meta[eid_i] = (ph_r, ts_r, r.sport)
-        for eid_i, ph in event_phases.items():
-            if eid_i not in by_eid_meta:
-                by_eid_meta[eid_i] = (0 if ph is Phase.PREMATCH else 1, 9e12, "other")
-
-        by_sport: Dict[str, List[Tuple[int, float, int]]] = {}
-        for eid_i, (ph_r, ts_r, sp_r) in by_eid_meta.items():
-            by_sport.setdefault(sp_r, []).append((ph_r, ts_r, eid_i))
-        for lst in by_sport.values():
-            lst.sort()
-
-        detail_eids: List[int] = []
-        queues = [by_sport[k] for k in sorted(by_sport.keys())]
-        idx = 0
-        while any(queues):
-            q_next = []
-            for lst in queues:
-                if idx < len(lst):
-                    detail_eids.append(lst[idx][2])
-                    if idx + 1 < len(lst):
-                        q_next.append(lst)
-            if not q_next:
-                break
-            queues = q_next
-            idx += 1
-            if max_details > 0 and len(detail_eids) >= max_details:
-                break
+        items = list(event_phases.items())
         if max_details > 0:
-            detail_eids = detail_eids[:max_details]
-        items = [(eid, event_phases[eid]) for eid in detail_eids if eid in event_phases]
+            items = items[:max_details]
 
         workers = max(1, int(self._options.get("detail_workers", 4)))
-        detail_records: List[OddsRecord] = []
-        fetched_eids: Set[str] = set()
+        records: List[OddsRecord] = []
         failures = 0
 
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -981,10 +973,7 @@ class JokerbetScraper(BaseScraper):
             for fut in as_completed(futures):
                 eid = futures[fut]
                 try:
-                    recs = fut.result()
-                    if recs:
-                        fetched_eids.add(str(eid))
-                        detail_records.extend(recs)
+                    records.extend(fut.result())
                 except BlockedError:
                     for pending in futures:
                         pending.cancel()
@@ -993,48 +982,11 @@ class JokerbetScraper(BaseScraper):
                     failures += 1
                     logger.warning("Jokerbet error detall event %s: %s", eid, exc)
 
-        if not detail_records and items and failures == len(items):
+        if not summary_records and not records and failures == len(items):
             raise NetworkError(f"Jokerbet tots els {failures} detalls d'esdeveniments han fallat")
 
-        # Conservem els detalls profunds per als esdeveniments consultats i les línies base per a la resta
-        records: List[OddsRecord] = []
-        for r in detail_records:
-            if skip_other and r.market_type == N.MARKET_OTHER and not r.is_boosted:
-                continue
-            records.append(r)
-        for r in summary_records:
-            if str(r.event_id or "") in fetched_eids:
-                continue
-            if skip_other and r.market_type == N.MARKET_OTHER and not r.is_boosted:
-                continue
-            records.append(r)
-        return records
-
-    def fetch_event(
-        self,
-        event_id: str,
-        *,
-        market_id: Optional[str] = None,
-        sport: Optional[str] = None,
-        phase: Phase = Phase.PREMATCH,
-    ) -> Optional[List[OddsRecord]]:
-        """Re-consulta ràpida d'un únic esdeveniment via `GetEventDetails` (Altenar)."""
-        try:
-            eid_int = int(event_id)
-        except (TypeError, ValueError):
-            return None
-        url = self.build_event_details_url(eid_int)
-        try:
-            payload, raw_ref = self._fetch_json(url)
-        except Exception as exc:
-            logger.debug("Jokerbet fetch_event %s error: %s", event_id, exc)
-            return None
-        if not payload:
-            return []
-        resolved_phase = Phase.LIVE if payload.get("isLive") else phase
-        try:
-            recs = self.parse_event_details(payload, phase=resolved_phase, raw_ref=raw_ref)
-        except ParseError:
-            return []
-        skip_other = bool(self._options.get("skip_other", False))
-        return [r for r in recs if not (skip_other and r.market_type == N.MARKET_OTHER and not r.is_boosted)]
+        # El detall preval quan retorna la mateixa selecció, i conserva la resta del llistat.
+        by_selection = {
+            (r.event_id, r.market_id, r.selection_id): r for r in (*summary_records, *records)
+        }
+        return list(by_selection.values())

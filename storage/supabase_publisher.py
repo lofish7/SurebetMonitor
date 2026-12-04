@@ -17,7 +17,7 @@ import logging
 import re
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 import httpx
 
@@ -26,24 +26,6 @@ from core.schemas import utcnow
 from engine.calculator import SurebetOpportunity
 
 logger = logging.getLogger(__name__)
-
-_NUMERIC_LINE_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
-
-
-def _parse_market_key_meta(market_key: str) -> Tuple[str, Optional[str]]:
-    """Extreu `(market_period, market_line)` com a fallback si manquen al objecte."""
-    raw = str(market_key or "").strip()
-    if raw.startswith("DOUBLE_CHANCE_") and "|" in raw:
-        _, period_part = raw.split("|", 1)
-        return (period_part.strip() or "ft", None)
-
-    base = raw.split("|", 1)[0]
-    parts = [p for p in base.split(":") if p != ""]
-    if len(parts) >= 3 and _NUMERIC_LINE_RE.match(parts[-1]):
-        return parts[-2], parts[-1]
-    if len(parts) >= 2:
-        return parts[-1], None
-    return "ft", None
 
 
 def serialize_opportunity(
@@ -57,9 +39,11 @@ def serialize_opportunity(
     """Serialitza una SurebetOpportunity al format canònic de publish_monitor_cycle."""
     now = now_utc or utcnow()
     cap_map = leg_captured_at or {}
-    parsed_period, parsed_line = _parse_market_key_meta(opp.market_key)
-    m_period = opp.market_period or parsed_period
-    m_line = opp.market_line if opp.market_line is not None else parsed_line
+    parts = opp.market_key.split("|", 1)[0].split(":")
+    m_line = parts.pop() if re.fullmatch(r"[+-]?\d+(?:\.\d+)?", parts[-1]) else None
+    m_period = parts[-1] if len(parts) > 1 else None
+    m_period = opp.market_period or m_period
+    m_line = opp.market_line if opp.market_line is not None else m_line
     rules = sorted({l.settlement_rule for l in opp.legs if l.settlement_rule})
     comm_pct = round(max((l.commission_rate * 100.0 for l in opp.legs), default=0.0), 2)
 
@@ -69,6 +53,15 @@ def serialize_opportunity(
             {
                 "bookmaker": l.bookmaker,
                 "selection": l.selection,
+                "original_selection": l.original_selection,
+                "selection_id": l.selection_id,
+                "event_id": l.event_id,
+                "market_id": l.market_id,
+                "selection_line": (
+                    float(l.selection_line) if l.selection_line is not None else
+                    float(m_line) * (-1 if l.selection == "AWAY" else 1)
+                    if parts[0] == "HANDICAP" and m_line is not None else None
+                ),
                 "outcome_label": l.outcome_label,
                 "odd": l.odd,
                 "url": l.url,
@@ -77,7 +70,8 @@ def serialize_opportunity(
                 "is_boosted": l.is_boosted,
                 "boost_label": l.boost_label,
                 "settlement_rule": l.settlement_rule,
-                "captured_at": l.captured_at or cap_map.get(f"{l.bookmaker}|{l.selection}", now.isoformat()),
+                "source_updated_at": l.source_updated_at,
+                "captured_at": l.captured_at or cap_map.get(f"{l.bookmaker}|{l.selection}"),
             }
         )
 
@@ -85,7 +79,7 @@ def serialize_opportunity(
         "opportunity_key": opp.id,
         "opportunity_type": "SUREBET" if opp.roi_percent > 0.0 else "NEAR_ARB",
         "sport": opp.sport,
-        "competition": competition,
+        "competition": competition if competition is not None else opp.competition,
         "matchup": opp.event_title,
         "market_key": opp.market_key,
         "phase": opp.phase,
@@ -198,12 +192,15 @@ class SupabasePublisher:
                 if resp.status_code not in (200, 204):
                     logger.warning("Supabase publish_monitor_cycle HTTP %s: %s", resp.status_code, resp.text[:250])
                     return False
+                s_cnt = sum(1 for o in opportunities if o.get("opportunity_type") == "SUREBET")
+                n_cnt = sum(1 for o in opportunities if o.get("opportunity_type") == "NEAR_ARB")
                 logger.info(
-                    "Supabase publish_monitor_cycle OK (total=%d, surebets=%s, near=%s): %s",
+                    "publish_monitor_cycle HTTP %d: %d oportunitats enviades (surebets=%d near=%d) resp=%s",
+                    resp.status_code,
                     len(opportunities),
-                    summary.get("opportunities_count"),
-                    summary.get("near_arbs_count"),
-                    (resp.text or "").strip()[:300],
+                    s_cnt,
+                    n_cnt,
+                    (resp.text or "")[:300],
                 )
                 return True
             except Exception as exc:
