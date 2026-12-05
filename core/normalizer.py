@@ -8,7 +8,7 @@ from __future__ import annotations
 import difflib
 import re
 import unicodedata
-from typing import Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 try:
     from rapidfuzz import fuzz as _rapidfuzz_fuzz  # type: ignore
@@ -40,8 +40,17 @@ def token_sort_ratio(a: str, b: str) -> float:
 
 _WS = re.compile(r"\s+")
 
+_EXTRA_CHAR_MAP = str.maketrans({
+    "ł": "l", "Ł": "L",
+    "ø": "o", "Ø": "O",
+    "đ": "d", "Đ": "D",
+    "ı": "i", "İ": "I",
+})
+
 _TEAM_CLEANUPS = (
     (" (w)", " (f)"),
+    (" (fem)", " (f)"),
+    (" (fem.)", " (f)"),
     (" women", " (f)"),
     (" cat. femenina", " (f)"),
     (" femenino", " (f)"),
@@ -62,26 +71,331 @@ _TEAM_CLEANUPS = (
 )
 
 _WOMEN_RE = re.compile(
-    r"\(f\)|\(w\)|\bwomen\b|\bfemenin[oa]\b|\bfem\.?(?=\s|$)|\bladies\b",
+    r"\(f\)|\(w\)|\(fem\.?\)|\bwomen\b|\bfemenin[oa]\b|\bfem\.?(?=\s|\)|$)|\bladies\b",
     re.IGNORECASE,
 )
 _YOUTH_RE = re.compile(
-    r"\b(?:u17|u18|u19|u20|u21|u23|sub-19|sub-20|sub-21|sub-23|juvenil|reserves|reservas|res\.?|castilla)\b",
+    r"\b(?:u[\s-]?(?:17|18|19|20|21|23)|sub[\s-]?(?:17|18|19|20|21|23)|juvenil|reserves|reservas|res\.?|castilla)\b",
     re.IGNORECASE,
 )
 _TRAILING_RESERVE_RE = re.compile(r"\s(?:b|ii)$", re.IGNORECASE)
 _ESPORTS_RE = re.compile(
-    r"\b(?:esports|e-sports|ebasketball|e-soccer|cyber|virtual|2x4min|2x6min|2x8min|srl|simulated)\b",
+    r"\b(?:esports|e-sports|ebasketball|e-basketball|esoccer|e-soccer|efootball|e-football|e-battles|ebattles|cyber|virtual|2x\d+\s*mins?|srl|simulated)\b",
     re.IGNORECASE,
 )
 _GEN_SUFFIX_RE = re.compile(r"\b(?:jr|sr|ii|iii|iv)\b", re.IGNORECASE)
+
+_STRIP_CATEGORY_RE = re.compile(
+    r"\((?:f|w|fem\.?)\)|\b(?:women|femenin[oa]|fem|ladies|reserves|reservas|juvenil|u[\s-]?(?:17|18|19|20|21|23)|sub[\s-]?(?:17|18|19|20|21|23))\b",
+    re.IGNORECASE,
+)
+_TRAILING_RES_STRIP_RE = re.compile(r"\s+(?:b|ii|res)$", re.IGNORECASE)
+_PAREN_TAG_RE = re.compile(r"\(([^)]+)\)")
+
+# Noms canònics de seleccions nacionals en forma neta (minúscules, sense accents ni " de ").
+_COUNTRY_ALIASES: Dict[str, str] = {
+    "ireland": "ireland",
+    "irlanda": "ireland",
+    "republica irlanda": "ireland",
+    "rep irlanda": "ireland",
+    "republic of ireland": "ireland",
+    "rep of ireland": "ireland",
+    "eire": "ireland",
+    "northern ireland": "northern ireland",
+    "irlanda del norte": "northern ireland",
+    "irlanda norte": "northern ireland",
+    "n ireland": "northern ireland",
+    "netherlands": "netherlands",
+    "holanda": "netherlands",
+    "holland": "netherlands",
+    "paises bajos": "netherlands",
+    "poland": "poland",
+    "polonia": "poland",
+    "slovenia": "slovenia",
+    "eslovenia": "slovenia",
+    "slovakia": "slovakia",
+    "eslovaquia": "slovakia",
+    "denmark": "denmark",
+    "dinamarca": "denmark",
+    "iceland": "iceland",
+    "islandia": "iceland",
+    "switzerland": "switzerland",
+    "suiza": "switzerland",
+    "sweden": "sweden",
+    "suecia": "sweden",
+    "austria": "austria",
+    "australia": "australia",
+    "germany": "germany",
+    "alemania": "germany",
+    "spain": "spain",
+    "espana": "spain",
+    "france": "france",
+    "francia": "france",
+    "italy": "italy",
+    "italia": "italy",
+    "england": "england",
+    "inglaterra": "england",
+    "scotland": "scotland",
+    "escocia": "scotland",
+    "wales": "wales",
+    "gales": "wales",
+    "belgium": "belgium",
+    "belgica": "belgium",
+    "norway": "norway",
+    "noruega": "norway",
+    "finland": "finland",
+    "finlandia": "finland",
+    "greece": "greece",
+    "grecia": "greece",
+    "turkey": "turkey",
+    "turquia": "turkey",
+    "turkiye": "turkey",
+    "croatia": "croatia",
+    "croacia": "croatia",
+    "hungary": "hungary",
+    "hungria": "hungary",
+    "romania": "romania",
+    "rumania": "romania",
+    "ukraine": "ukraine",
+    "ucrania": "ukraine",
+    "russia": "russia",
+    "rusia": "russia",
+    "czech republic": "czech republic",
+    "republica checa": "czech republic",
+    "chequia": "czech republic",
+    "czechia": "czech republic",
+    "south korea": "south korea",
+    "corea del sur": "south korea",
+    "corea sur": "south korea",
+    "korea republic": "south korea",
+    "republic of korea": "south korea",
+    "north korea": "north korea",
+    "corea del norte": "north korea",
+    "corea norte": "north korea",
+    "korea dpr": "north korea",
+    "congo": "congo",
+    "republic of congo": "congo",
+    "dr congo": "dr congo",
+    "congo dr": "dr congo",
+    "rd congo": "dr congo",
+    "republica democratica del congo": "dr congo",
+    "republica democratica congo": "dr congo",
+    "democratic republic of congo": "dr congo",
+    "guinea": "guinea",
+    "guinea bissau": "guinea bissau",
+    "guinea bisau": "guinea bissau",
+    "equatorial guinea": "equatorial guinea",
+    "guinea ecuatorial": "equatorial guinea",
+    "niger": "niger",
+    "nigeria": "nigeria",
+    "iran": "iran",
+    "iraq": "iraq",
+    "irak": "iraq",
+    "mali": "mali",
+    "malawi": "malawi",
+    "malaui": "malawi",
+    "georgia": "georgia",
+    "serbia": "serbia",
+    "armenia": "armenia",
+    "albania": "albania",
+    "algeria": "algeria",
+    "argelia": "algeria",
+    "morocco": "morocco",
+    "marruecos": "morocco",
+    "egypt": "egypt",
+    "egipto": "egypt",
+    "tunisia": "tunisia",
+    "tunez": "tunisia",
+    "cameroon": "cameroon",
+    "camerun": "cameroon",
+    "brazil": "brazil",
+    "brasil": "brazil",
+    "japan": "japan",
+    "japon": "japan",
+    "saudi arabia": "saudi arabia",
+    "arabia saudi": "saudi arabia",
+    "arabia saudita": "saudi arabia",
+    "usa": "usa",
+    "u s a": "usa",
+    "estados unidos": "usa",
+    "eeuu": "usa",
+    "ee uu": "usa",
+    "united states": "usa",
+    "south africa": "south africa",
+    "sudafrica": "south africa",
+    "new zealand": "new zealand",
+    "nueva zelanda": "new zealand",
+    "ivory coast": "ivory coast",
+    "costa marfil": "ivory coast",
+    "cote d ivoire": "ivory coast",
+    "azerbaijan": "azerbaijan",
+    "azerbaiyan": "azerbaijan",
+    "cyprus": "cyprus",
+    "chipre": "cyprus",
+    "lithuania": "lithuania",
+    "lituania": "lithuania",
+    "latvia": "latvia",
+    "letonia": "latvia",
+    "belarus": "belarus",
+    "bielorrusia": "belarus",
+    "north macedonia": "north macedonia",
+    "macedonia del norte": "north macedonia",
+    "macedonia norte": "north macedonia",
+    "fyr macedonia": "north macedonia",
+    "bosnia": "bosnia",
+    "bosnia y herzegovina": "bosnia",
+    "bosnia herzegovina": "bosnia",
+    "bosnia and herzegovina": "bosnia",
+    "bosnia & herzegovina": "bosnia",
+    "dominica": "dominica",
+    "dominican republic": "dominican republic",
+    "republica dominicana": "dominican republic",
+    "trinidad tobago": "trinidad tobago",
+    "trinidad y tobago": "trinidad tobago",
+    "trinidad and tobago": "trinidad tobago",
+    "trinidad & tobago": "trinidad tobago",
+    "moldova": "moldova",
+    "moldavia": "moldova",
+    "estonia": "estonia",
+    "malta": "malta",
+    "andorra": "andorra",
+    "luxembourg": "luxembourg",
+    "luxemburgo": "luxembourg",
+    "liechtenstein": "liechtenstein",
+    "san marino": "san marino",
+    "gibraltar": "gibraltar",
+    "faroe islands": "faroe islands",
+    "islas feroe": "faroe islands",
+    "montenegro": "montenegro",
+    "kosovo": "kosovo",
+    "bulgaria": "bulgaria",
+    "portugal": "portugal",
+    "israel": "israel",
+    "kazakhstan": "kazakhstan",
+    "kazajistan": "kazakhstan",
+    "uzbekistan": "uzbekistan",
+    "thailand": "thailand",
+    "tailandia": "thailand",
+    "philippines": "philippines",
+    "filipinas": "philippines",
+    "singapore": "singapore",
+    "singapur": "singapore",
+    "malaysia": "malaysia",
+    "malasia": "malaysia",
+    "qatar": "qatar",
+    "catar": "qatar",
+    "bahrain": "bahrain",
+    "barein": "bahrain",
+    "jordan": "jordan",
+    "jordania": "jordan",
+    "lebanon": "lebanon",
+    "libano": "lebanon",
+    "syria": "syria",
+    "siria": "syria",
+    "uae": "uae",
+    "emiratos arabes unidos": "uae",
+    "united arab emirates": "uae",
+    "canada": "canada",
+    "mexico": "mexico",
+    "colombia": "colombia",
+    "argentina": "argentina",
+    "chile": "chile",
+    "peru": "peru",
+    "ecuador": "ecuador",
+    "uruguay": "uruguay",
+    "paraguay": "paraguay",
+    "bolivia": "bolivia",
+    "venezuela": "venezuela",
+    "zambia": "zambia",
+    "china": "china",
+    "india": "india",
+    "vietnam": "vietnam",
+    "indonesia": "indonesia",
+    "ghana": "ghana",
+    "senegal": "senegal",
+    "jamaica": "jamaica",
+    "costa rica": "costa rica",
+    "panama": "panama",
+    "honduras": "honduras",
+    "el salvador": "el salvador",
+    "guatemala": "guatemala",
+    "nicaragua": "nicaragua",
+    "haiti": "haiti",
+    "cuba": "cuba",
+    "angola": "angola",
+    "kenya": "kenya",
+    "kenia": "kenya",
+    "tanzania": "tanzania",
+    "uganda": "uganda",
+    "zimbabwe": "zimbabwe",
+    "zimbabue": "zimbabwe",
+    "sudan": "sudan",
+    "south sudan": "south sudan",
+    "sudan del sur": "south sudan",
+    "sudan sur": "south sudan",
+    "ethiopia": "ethiopia",
+    "etiopia": "ethiopia",
+    "libya": "libya",
+    "libia": "libya",
+    "oman": "oman",
+    "kuwait": "kuwait",
+    "yemen": "yemen",
+    "palestine": "palestine",
+    "palestina": "palestine",
+    "pakistan": "pakistan",
+    "bangladesh": "bangladesh",
+    "sri lanka": "sri lanka",
+    "nepal": "nepal",
+    "myanmar": "myanmar",
+    "cambodia": "cambodia",
+    "camboya": "cambodia",
+    "laos": "laos",
+    "mongolia": "mongolia",
+    "taiwan": "taiwan",
+    "chinese taipei": "chinese taipei",
+    "hong kong": "hong kong",
+    "cape verde": "cape verde",
+    "cabo verde": "cape verde",
+    "burkina faso": "burkina faso",
+    "gabon": "gabon",
+    "benin": "benin",
+    "togo": "togo",
+    "gambia": "gambia",
+    "sierra leone": "sierra leone",
+    "sierra leona": "sierra leone",
+    "liberia": "liberia",
+    "mauritania": "mauritania",
+    "mozambique": "mozambique",
+    "namibia": "namibia",
+    "botswana": "botswana",
+    "botsuana": "botswana",
+    "madagascar": "madagascar",
+    "mauritius": "mauritius",
+    "mauricio": "mauritius",
+    "rwanda": "rwanda",
+    "ruanda": "rwanda",
+    "burundi": "burundi",
+    "chad": "chad",
+    "somalia": "somalia",
+    "eritrea": "eritrea",
+    "djibouti": "djibouti",
+    "yibuti": "djibouti",
+    "comoros": "comoros",
+    "comoras": "comoros",
+    "eswatini": "eswatini",
+    "lesotho": "lesotho",
+    "lesoto": "lesoto",
+    "fiji": "fiji",
+    "fiyi": "fiji",
+}
+_CANONICAL_COUNTRIES = frozenset(_COUNTRY_ALIASES.values())
 
 
 def normalize_team_name(name: Optional[str]) -> str:
     """Minúscules, sense diacrítics, sense puntuació, espais col·lapsats."""
     if not name:
         return ""
-    text = str(name).strip().lower()
+    text = str(name).translate(_EXTRA_CHAR_MAP).strip().lower()
     text = unicodedata.normalize("NFKD", text)
     text = "".join(c for c in text if not unicodedata.combining(c))
     text = re.sub(r"[^a-z0-9\s]", " ", text)
@@ -92,7 +406,7 @@ def clean_team_name(name: Optional[str]) -> str:
     """Neteja canònica per matching creuat preservant indicadors de categoria."""
     if not name:
         return ""
-    n = unicodedata.normalize("NFKD", str(name))
+    n = unicodedata.normalize("NFKD", str(name).translate(_EXTRA_CHAR_MAP))
     n = "".join(ch for ch in n if not unicodedata.combining(ch))
     n = n.lower().strip()
     for pattern, rep in _TEAM_CLEANUPS:
@@ -100,6 +414,30 @@ def clean_team_name(name: Optional[str]) -> str:
     n = re.sub(r"-(?:sp|rj|mg|rs|pr|ba|ce|go|sc|pe|pa|df|mt|al|rn)\b", "", n)
     n = re.sub(r"[,./\-]+", " ", n)
     return _WS.sub(" ", n).strip()
+
+
+def strip_category_tags(clean_name: Optional[str]) -> str:
+    """Elimina etiquetes de categoria (`(f)`, `reserves`, `u21`) ja validades per `flags`."""
+    raw = str(clean_name or "").strip()
+    if not raw:
+        return ""
+    stripped = _STRIP_CATEGORY_RE.sub(" ", raw)
+    stripped = _WS.sub(" ", stripped).strip()
+    stripped = _TRAILING_RES_STRIP_RE.sub("", stripped)
+    stripped = _WS.sub(" ", stripped).strip()
+    return stripped or raw
+
+
+def canonical_country(stripped_name: Optional[str]) -> Optional[str]:
+    """Retorna la clau canònica anglesa si `stripped_name` és una selecció nacional coneguda."""
+    if not stripped_name:
+        return None
+    s = _WS.sub(" ", str(stripped_name).strip().lower())
+    if s in _COUNTRY_ALIASES:
+        return _COUNTRY_ALIASES[s]
+    if s in _CANONICAL_COUNTRIES:
+        return s
+    return None
 
 
 def extract_category_flags(teams_raw: str, competition: Optional[str]) -> Tuple[bool, bool, bool]:
@@ -122,23 +460,60 @@ def has_category_mismatch(
 
 
 def teams_similar(c1: str, c2: str, sport: str, threshold: float = 75.0) -> bool:
-    """Comparació difusa d'equips/jugadors amb suport d'inicials per tennis/padel."""
+    """Comparació difusa amb protecció contra col·lisions `(f)`/`reserves`/seleccions/handles/germans."""
     if not c1 or not c2:
         return False
-    if token_sort_ratio(c1, c2) >= threshold:
+    s1 = strip_category_tags(c1)
+    s2 = strip_category_tags(c2)
+    if not s1 or not s2:
+        return False
+
+    # Seleccions nacionals: evita col·lisions tipus Irlanda/Holanda, Irlanda/Islandia, Austria/Australia, Corea Sur/Norte.
+    k1 = canonical_country(s1)
+    k2 = canonical_country(s2)
+    if k1 is not None and k2 is not None:
+        return k1 == k2
+
+    # Handles/gamertags entre parèntesis (eSports): han de coincidir i no han d'inflar el nom del club.
+    tags1 = [t.strip() for t in _PAREN_TAG_RE.findall(s1) if t.strip()]
+    tags2 = [t.strip() for t in _PAREN_TAG_RE.findall(s2) if t.strip()]
+    if tags1 and tags2:
+        if tags1 != tags2:
+            return False
+        s1_no_tag = _WS.sub(" ", _PAREN_TAG_RE.sub(" ", s1)).strip()
+        s2_no_tag = _WS.sub(" ", _PAREN_TAG_RE.sub(" ", s2)).strip()
+        if s1_no_tag and s2_no_tag:
+            s1, s2 = s1_no_tag, s2_no_tag
+
+    # Esports individuals/raqueta: si el cognom coincideix exactament en "Nom Cognom", exigeix primer nom compatible.
+    if sport in ("tennis", "padel", "table_tennis", "badminton"):
+        toks1 = s1.split()
+        toks2 = s2.split()
+        if len(toks1) == 2 and len(toks2) == 2 and toks1[1] == toks2[1]:
+            f1, f2 = toks1[0], toks2[0]
+            first_ok = (
+                (f1 == f2)
+                or f1.startswith(f2)
+                or f2.startswith(f1)
+                or (min(len(f1), len(f2)) >= 3 and fuzz_ratio(f1, f2) >= 80.0)
+            )
+            if not first_ok:
+                return False
+
+    if token_sort_ratio(s1, s2) >= threshold:
         return True
     if sport in ("tennis", "padel", "table_tennis", "badminton"):
-        toks1 = c1.split()
-        toks2 = c2.split()
-        s1 = {t for t in toks1 if len(t) >= 3}
-        s2 = {t for t in toks2 if len(t) >= 3}
-        if not s1 or not s2:
+        toks1 = s1.split()
+        toks2 = s2.split()
+        set1 = {t for t in toks1 if len(t) >= 3}
+        set2 = {t for t in toks2 if len(t) >= 3}
+        if not set1 or not set2:
             return False
-        if len(s1) <= len(s2):
-            smaller_surnames, larger_surnames = s1, s2
+        if len(set1) <= len(set2):
+            smaller_surnames, larger_surnames = set1, set2
             shorter_toks, longer_toks = toks1, toks2
         else:
-            smaller_surnames, larger_surnames = s2, s1
+            smaller_surnames, larger_surnames = set2, set1
             shorter_toks, longer_toks = toks2, toks1
         if not smaller_surnames.issubset(larger_surnames):
             return False

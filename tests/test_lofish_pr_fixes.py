@@ -36,6 +36,7 @@ def _rec(
     period: str = "ft",
     rule: str | None = None,
     is_boosted: bool = False,
+    event_id: str | None = None,
 ) -> OddsRecord:
     return OddsRecord(
         bookmaker=bookmaker,
@@ -44,8 +45,8 @@ def _rec(
         selection=selection,
         decimal_odds=odd,
         odds_status=OddsStatus.ACTIVE,
-        event_id=f"ev_{bookmaker}",
-        market_id=f"mk_{bookmaker}",
+        event_id=event_id or f"ev_{bookmaker}",
+        market_id=f"mk_{event_id or bookmaker}",
         selection_id=f"sl_{selection}",
         competition="NBA" if sport == "basketball" else "LaLiga",
         participants=(home, away),
@@ -549,3 +550,88 @@ def test_jokerbet_discover_events_preserves_catalogue_when_details_capped(monkey
     assert len(fallback) == 3 and len(seen_ts) == 3
     assert all(r.phase == Phase.LIVE for r in fallback)
     assert [r.captured_at for r in fallback] == seen_ts
+
+
+def test_normalizer_blocks_womens_and_country_false_collisions_and_maps_es_en():
+    # Regressió falsa surebet +46.58%: Irlanda (F) vs Polonia (F) en Winamax fusionat amb
+    # Holanda Cat. Femenina vs Eslovenia Cat. Femenina en Betway per culpa del sufix "(f)".
+    assert N.teams_similar(N.clean_team_name("Irlanda (F)"), N.clean_team_name("Holanda Cat. Femenina"), "soccer") is False
+    assert N.teams_similar(N.clean_team_name("Polonia (F)"), N.clean_team_name("Eslovenia Cat. Femenina"), "soccer") is False
+    assert N.teams_similar(N.clean_team_name("Irlanda"), N.clean_team_name("Islandia"), "soccer") is False
+    assert N.teams_similar(N.clean_team_name("Austria (F)"), N.clean_team_name("Australia (F)"), "soccer") is False
+    assert N.teams_similar(N.clean_team_name("Eslovaquia (F)"), N.clean_team_name("Eslovenia (F)"), "soccer") is False
+    assert N.teams_similar(N.clean_team_name("Corea del Sur"), N.clean_team_name("Corea del Norte"), "soccer") is False
+    assert N.teams_similar(N.clean_team_name("Congo"), N.clean_team_name("RD Congo"), "soccer") is False
+
+    # Emparellaments legítims multi-idioma i caràcters no-NFKD
+    assert N.teams_similar(N.clean_team_name("Irlanda (F)"), N.clean_team_name("Irlanda Cat. Femenina"), "soccer") is True
+    assert N.teams_similar(N.clean_team_name("República de Irlanda (Fem)"), N.clean_team_name("Ireland (W)"), "soccer") is True
+    assert N.teams_similar(N.clean_team_name("Denmark (W)"), N.clean_team_name("Dinamarca Cat. Femenina"), "soccer") is True
+    assert N.teams_similar(N.clean_team_name("Holanda Cat. Femenina"), N.clean_team_name("Netherlands (W)"), "soccer") is True
+    assert N.teams_similar(N.clean_team_name("ŁKS Łódź"), N.clean_team_name("LKS Lodz"), "soccer") is True
+
+    # Escenari complet del matcher reproduint Irlanda/Polonia vs Holanda/Eslovenia -> []
+    recs = [
+        _rec("winamax", "soccer", N.MARKET_1X2, N.SEL_HOME, 1.78, home="Irlanda (F)", away="Polonia (F)", event_id="wm_irl"),
+        _rec("winamax", "soccer", N.MARKET_1X2, N.SEL_DRAW, 3.40, home="Irlanda (F)", away="Polonia (F)", event_id="wm_irl"),
+        _rec("winamax", "soccer", N.MARKET_1X2, N.SEL_AWAY, 4.10, home="Irlanda (F)", away="Polonia (F)", event_id="wm_irl"),
+        _rec("betway", "soccer", N.MARKET_1X2, N.SEL_HOME, 1.77, home="Irlanda Cat. Femenina", away="Polonia Cat. Femenina", event_id="bw_irl"),
+        _rec("betway", "soccer", N.MARKET_1X2, N.SEL_DRAW, 3.50, home="Irlanda Cat. Femenina", away="Polonia Cat. Femenina", event_id="bw_irl"),
+        _rec("betway", "soccer", N.MARKET_1X2, N.SEL_AWAY, 4.20, home="Irlanda Cat. Femenina", away="Polonia Cat. Femenina", event_id="bw_irl"),
+        _rec("betway", "soccer", N.MARKET_1X2, N.SEL_HOME, 1.05, home="Holanda Cat. Femenina", away="Eslovenia Cat. Femenina", event_id="bw_ned"),
+        _rec("betway", "soccer", N.MARKET_1X2, N.SEL_DRAW, 13.00, home="Holanda Cat. Femenina", away="Eslovenia Cat. Femenina", event_id="bw_ned"),
+        _rec("betway", "soccer", N.MARKET_1X2, N.SEL_AWAY, 23.00, home="Holanda Cat. Femenina", away="Eslovenia Cat. Femenina", event_id="bw_ned"),
+    ]
+    assert find_arbitrage_opportunities(recs, now_utc=NOW) == []
+
+    # Selecció femenina ES vs EN legítima -> ha de trobar la surebet real
+    valid_intl = [
+        _rec("bet365", "soccer", N.MARKET_1X2, N.SEL_HOME, 2.20, home="Denmark (W)", away="Zambia (W)"),
+        _rec("bet365", "soccer", N.MARKET_1X2, N.SEL_DRAW, 3.60, home="Denmark (W)", away="Zambia (W)"),
+        _rec("bet365", "soccer", N.MARKET_1X2, N.SEL_AWAY, 3.10, home="Denmark (W)", away="Zambia (W)"),
+        _rec("betway", "soccer", N.MARKET_1X2, N.SEL_HOME, 1.90, home="Dinamarca Cat. Femenina", away="Zambia Cat. Femenina"),
+        _rec("betway", "soccer", N.MARKET_1X2, N.SEL_DRAW, 3.90, home="Dinamarca Cat. Femenina", away="Zambia Cat. Femenina"),
+        _rec("betway", "soccer", N.MARKET_1X2, N.SEL_AWAY, 4.20, home="Dinamarca Cat. Femenina", away="Zambia Cat. Femenina"),
+    ]
+    assert len(find_arbitrage_opportunities(valid_intl, now_utc=NOW)) == 1
+
+
+def test_normalizer_blocks_reserves_gamertags_and_table_tennis_siblings():
+    # Reserves / filials
+    assert N.teams_similar(N.clean_team_name("Olimpia Asuncion Reserves"), N.clean_team_name("Libertad Asuncion Reserves"), "soccer") is False
+    assert N.teams_similar(N.clean_team_name("Hannover B"), N.clean_team_name("Hannover 96 II"), "soccer") is True
+
+    # eSports handles entre parèntesis
+    assert N.teams_similar(N.clean_team_name("Los Angeles Lakers (Tyler)"), N.clean_team_name("Los Angeles Lakers (Larry)"), "basketball") is False
+    assert N.teams_similar(N.clean_team_name("Real Betis (Holis)"), N.clean_team_name("Real Madrid (Holis)"), "soccer") is False
+    assert N.teams_similar(N.clean_team_name("Liverpool (why)"), N.clean_team_name("Liverpool (Eder)"), "efootball") is False
+
+    # Detecció eSports i separació temporal de partits consecutius (14 min)
+    assert N.extract_category_flags("Real Betis (Holis) || Real Sociedad (Bony)", "eSoccer - Valhalla Cup")[2] is True
+    assert N.extract_category_flags("Liverpool (why) || Real Madrid (Frantsuz)", "E-battles - Champions League (2x6 mins)")[2] is True
+    ko1 = NOW + timedelta(hours=3)
+    ko2 = ko1 + timedelta(minutes=14)
+    esoccer_seq = [
+        OddsRecord(
+            bookmaker="betway", sport="soccer", market_type=N.MARKET_1X2, selection=sel, decimal_odds=odd,
+            odds_status=OddsStatus.ACTIVE, event_id="es1", market_id="m1", selection_id=sel,
+            competition="eSoccer - Valkyrie Cup", participants=("Manchester City (Gigi)", "Spurs (Trinity)"),
+            start_time_utc=ko1, phase=Phase.PREMATCH, market_period="ft", captured_at=NOW,
+        )
+        for sel, odd in ((N.SEL_HOME, 3.8), (N.SEL_DRAW, 3.5), (N.SEL_AWAY, 2.0))
+    ] + [
+        OddsRecord(
+            bookmaker="jokerbet", sport="soccer", market_type=N.MARKET_1X2, selection=sel, decimal_odds=odd,
+            odds_status=OddsStatus.ACTIVE, event_id="es2", market_id="m2", selection_id=sel,
+            competition="eSoccer - Valkyrie Cup", participants=("Manchester City (Gigi)", "Spurs (Trinity)"),
+            start_time_utc=ko2, phase=Phase.PREMATCH, market_period="ft", captured_at=NOW,
+        )
+        for sel, odd in ((N.SEL_HOME, 2.0), (N.SEL_DRAW, 3.8), (N.SEL_AWAY, 4.2))
+    ]
+    assert find_arbitrage_opportunities(esoccer_seq, now_utc=NOW) == []
+
+    # Raqueta / ping-pong: germans amb el mateix cognom no han de creuar; inicials/diminutius vàlids sí
+    assert N.teams_similar(N.clean_team_name("Daniel Vitasek"), N.clean_team_name("Adam Vitasek"), "table_tennis") is False
+    assert N.teams_similar(N.clean_team_name("Lu Maxted"), N.clean_team_name("Lui Maxted"), "tennis") is True
+    assert N.teams_similar(N.clean_team_name("S Zhang"), N.clean_team_name("Shuai Zhang"), "tennis") is True
+    assert N.teams_similar(N.clean_team_name("Madeleine Brooks/Dalayna Hewitt"), N.clean_team_name("Brooks/Hewitt"), "tennis") is True

@@ -30,7 +30,7 @@
   "scrapers": {
     "winamax": {
       "enabled": true,
-      "interval_seconds": 300,
+      "interval_seconds": 180,
       "include_supercuotas": true,
       "fetch_event_details": true,
       "max_event_details": 40,
@@ -40,7 +40,7 @@
     },
     "betway": {
       "enabled": true,
-      "interval_seconds": 300,
+      "interval_seconds": 180,
       "include_boosts": true,
       "include_promo_variants": false,
       "max_pages": 0,
@@ -50,7 +50,7 @@
     },
     "paf": {
       "enabled": true,
-      "interval_seconds": 180,
+      "interval_seconds": 90,
       "include_live": true,
       "fetch_event_details": true,
       "max_event_details": 120,
@@ -59,7 +59,7 @@
     },
     "jokerbet": {
       "enabled": true,
-      "interval_seconds": 180,
+      "interval_seconds": 120,
       "fetch_event_details": true,
       "detail_workers": 4,
       "max_event_details": 80,
@@ -70,7 +70,7 @@
     },
     "betfair_sportsbook": {
       "enabled": true,
-      "interval_seconds": 180,
+      "interval_seconds": 120,
       "include_live": true,
       "max_events_per_sport": 250,
       "max_markets_per_event": 30,

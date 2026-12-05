@@ -15,6 +15,7 @@ from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal
 from math import isfinite
+import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from core import normalizer as N
@@ -28,6 +29,9 @@ _DEFAULT_TIME_TOLERANCE_SECONDS: Dict[str, float] = {
     "handball": 1800.0,
     "volleyball": 1800.0,
     "american_football": 1800.0,
+    "esports": 300.0,             # 5 minuts: partits curts i seqüencials
+    "efootball": 300.0,
+    "ebasketball": 300.0,
     "tennis": 7200.0,             # 2 hores per retards de pista
     "padel": 7200.0,
     "table_tennis": 3600.0,
@@ -73,7 +77,12 @@ def _operator_key(bookmaker: str) -> str:
 
 
 def _team_tokens(clean_name: str) -> List[str]:
-    return [t for t in clean_name.split() if len(t) >= 3]
+    base = N.strip_category_tags(clean_name)
+    country = N.canonical_country(base)
+    if country:
+        base = country
+    base = re.sub(r"\([^)]*\)", " ", base)
+    return [t for t in base.split() if len(t) >= 3]
 
 
 def _clusters_for_bucket(
@@ -102,7 +111,8 @@ def _clusters_for_bucket(
         inverted_flag = False
         for cid in sorted(cand_ids):
             rep = clusters[cid][0]
-            if abs(b["ts"] - rep["ts"]) > max_diff_sec:
+            eff_max_diff = min(max_diff_sec, 300.0) if b["flags"][2] else max_diff_sec
+            if abs(b["ts"] - rep["ts"]) > eff_max_diff:
                 continue
             if b["flags"] != rep["flags"]:
                 continue
