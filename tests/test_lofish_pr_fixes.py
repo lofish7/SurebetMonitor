@@ -454,3 +454,98 @@ def test_run_cycle_runs_free_bookmakers_before_bet365():
     ok = monitor.run_cycle(AppConfig(), None, False, instances=instances, evaluate_arbs=False)
     assert ok == 2
     assert order == ["paf", "bet365"]
+
+
+def test_paf_live_mode_survives_detail_and_listview_errors_without_nameerror(monkeypatch):
+    from scrapers.paf import PafScraper
+
+    paf = PafScraper(
+        AppConfig(),
+        ScraperConfig(key="paf", options={"fetch_event_details": True, "max_event_details": 10, "include_live": True}),
+    )
+    monkeypatch.setattr(paf, "_get_http", lambda: None)
+
+    football_list = {
+        "events": [{
+            "event": {
+                "id": 5001, "sport": "FOOTBALL", "state": "NOT_STARTED",
+                "homeName": "Sevilla", "awayName": "Real Betis",
+                "start": "2026-12-06T20:00:00Z",
+                "path": [{"termKey": "football", "name": "Futbol"}, {"name": "LaLiga"}],
+            },
+            "betOffers": [{
+                "id": 6001,
+                "criterion": {"englishLabel": "Full Time"},
+                "betOfferType": {"id": 2},
+                "outcomes": [
+                    {"id": 1, "type": "OT_ONE", "odds": 2100, "status": "OPEN"},
+                    {"id": 2, "type": "OT_CROSS", "odds": 3200, "status": "OPEN"},
+                    {"id": 3, "type": "OT_TWO", "odds": 3500, "status": "OPEN"},
+                ],
+            }],
+        }]
+    }
+
+    def fake_http_json(path, *, params=None):
+        if path == "/group.json":
+            return {"group": {"groups": [{"termKey": "football", "eventCount": 1}, {"termKey": "tennis", "eventCount": 1}]}}, "r0"
+        if path.startswith("/listView/football"):
+            return football_list, "r1"
+        raise RuntimeError(f"transient error on {path}")
+
+    monkeypatch.setattr(paf, "_http_json", fake_http_json)
+    recs = paf._fetch_kambi_live()
+    assert len(recs) == 3
+    assert {r.selection for r in recs} == {N.SEL_HOME, N.SEL_DRAW, N.SEL_AWAY}
+
+
+def test_jokerbet_discover_events_preserves_catalogue_when_details_capped(monkeypatch):
+    jk = JokerbetScraper(
+        AppConfig(),
+        ScraperConfig(key="jokerbet", options={"fetch_event_details": True, "max_event_details": 80, "include_live": True}),
+    )
+    menu = {
+        "sports": [{"id": 66, "count": 2, "catIds": [1]}],
+        "categories": [{"id": 1, "champIds": [10]}],
+    }
+    upcoming = {
+        "pageCount": 1,
+        "sports": [{"id": 66, "name": "Futbol"}],
+        "categories": [{"id": 1, "name": "Espana"}],
+        "champs": [{"id": 10, "name": "LaLiga"}],
+        "competitors": [{"id": 1, "name": "Sevilla"}, {"id": 2, "name": "Betis"}],
+        "events": [{"id": 7001, "sportId": 66, "catId": 1, "champId": 10, "competitorIds": [1, 2], "marketIds": [8001], "startDate": "2026-12-06T20:00:00Z", "isLive": False}],
+        "markets": [{"id": 8001, "typeId": 1, "name": "1x2", "oddIds": [9001, 9002, 9003]}],
+        "odds": [
+            {"id": 9001, "typeId": 1, "name": "1", "price": 2.1, "oddStatus": 0},
+            {"id": 9002, "typeId": 2, "name": "X", "price": 3.2, "oddStatus": 0},
+            {"id": 9003, "typeId": 3, "name": "2", "price": 3.4, "oddStatus": 0},
+        ],
+    }
+    livenow = {**upcoming, "events": [{**upcoming["events"][0], "isLive": True, "marketIds": []}], "markets": [], "odds": []}
+
+    seen_ts = []
+    orig_parse_upcoming = jk.parse_upcoming
+
+    def spy_parse_upcoming(payload, *, raw_ref=None, phase_override=None):
+        recs = orig_parse_upcoming(payload, raw_ref=raw_ref, phase_override=phase_override)
+        seen_ts.extend(r.captured_at for r in recs)
+        return recs
+
+    monkeypatch.setattr(jk, "parse_upcoming", spy_parse_upcoming)
+
+    def fake_fetch(url):
+        if "GetSportMenu" in url:
+            return menu, "m"
+        if "GetEvents" in url:
+            return upcoming, "u"
+        if "GetLivenow" in url:
+            return livenow, "l"
+        raise AssertionError(f"unexpected {url}")
+
+    monkeypatch.setattr(jk, "_fetch_json", fake_fetch)
+    phases, fallback = jk.discover_events()
+    assert phases == {7001: Phase.LIVE}
+    assert len(fallback) == 3 and len(seen_ts) == 3
+    assert all(r.phase == Phase.LIVE for r in fallback)
+    assert [r.captured_at for r in fallback] == seen_ts

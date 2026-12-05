@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import re
 from collections.abc import Callable, Iterator, Mapping
@@ -24,6 +25,8 @@ from core.http_client import fetch_httpx, new_httpx_client
 from core.normalizer import MARKET_OTHER
 from core.schemas import OddsRecord, OddsStatus, Phase, utcnow
 from scrapers.base import BaseScraper
+
+logger = logging.getLogger(__name__)
 
 Resource = Literal["catalogue", "group_events", "live_events", "prematch_detail", "live_detail"]
 ResourceKey = tuple[Resource, str | None]

@@ -858,7 +858,9 @@ class JokerbetScraper(BaseScraper):
         batch_size = max(1, int(self._options.get("champ_batch_size", 25)))
         include_live = bool(self._options.get("include_live", True))
         selected = self._selected_sport_ids()
-        need_summary = not self._options.get("fetch_event_details", True)
+        need_summary = (not self._options.get("fetch_event_details", True)) or (
+            int(self._options.get("max_event_details", 0)) > 0
+        )
 
         event_phases: Dict[int, Phase] = {}
         fallback_by_event: Dict[int, List[OddsRecord]] = {}
@@ -911,30 +913,7 @@ class JokerbetScraper(BaseScraper):
             target_phase = event_phases.get(eid, Phase.PREMATCH)
             for rec in recs:
                 if rec.phase != target_phase:
-                    rec = OddsRecord(
-                        bookmaker=rec.bookmaker,
-                        sport=rec.sport,
-                        market_type=rec.market_type,
-                        selection=rec.selection,
-                        decimal_odds=rec.decimal_odds,
-                        odds_status=rec.odds_status,
-                        event_id=rec.event_id,
-                        market_id=rec.market_id,
-                        selection_id=rec.selection_id,
-                        competition=rec.competition,
-                        participants=rec.participants,
-                        start_time_utc=rec.start_time_utc,
-                        phase=target_phase,
-                        market_period=rec.market_period,
-                        market_line=rec.market_line,
-                        market_variant=rec.market_variant,
-                        event_url=rec.event_url,
-                        raw_ref=rec.raw_ref,
-                        scraper_version=rec.scraper_version,
-                        is_boosted=rec.is_boosted,
-                        boost_label=rec.boost_label,
-                        settlement_rule=rec.settlement_rule,
-                    )
+                    rec = replace(rec, phase=target_phase)
                 fallback_records.append(rec)
         return event_phases, fallback_records
 
