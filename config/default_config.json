@@ -12,7 +12,7 @@
   },
   "storage": {
     "db_path": "data/surebetmonitor.db",
-    "retention_days_odds": 30,
+    "retention_days_odds": 1,
     "retention_days_runs": 90,
     "retention_days_raw": 7,
     "keep_raw_payloads": true,

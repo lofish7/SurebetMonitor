@@ -635,3 +635,182 @@ def test_normalizer_blocks_reserves_gamertags_and_table_tennis_siblings():
     assert N.teams_similar(N.clean_team_name("Lu Maxted"), N.clean_team_name("Lui Maxted"), "tennis") is True
     assert N.teams_similar(N.clean_team_name("S Zhang"), N.clean_team_name("Shuai Zhang"), "tennis") is True
     assert N.teams_similar(N.clean_team_name("Madeleine Brooks/Dalayna Hewitt"), N.clean_team_name("Brooks/Hewitt"), "tennis") is True
+
+
+def test_database_save_records_batched_preserves_events_and_validation(tmp_path: Path):
+    from core.errors import StorageError
+    from storage.database import Database
+
+    db = Database(tmp_path / "batch.db")
+    try:
+        t0 = NOW
+        t1 = NOW + timedelta(seconds=10)
+        recs = [
+            OddsRecord(
+                bookmaker="paf", sport="soccer", market_type=N.MARKET_1X2, selection=N.SEL_HOME,
+                decimal_odds=2.10, odds_status=OddsStatus.ACTIVE, event_id="ev1", market_id="m1",
+                selection_id="s1", competition="LaLiga", participants=("Sevilla", "Betis"),
+                start_time_utc=NOW + timedelta(hours=3), phase=Phase.PREMATCH, market_period="ft",
+                captured_at=t0,
+            ),
+            OddsRecord(
+                bookmaker="paf", sport="soccer", market_type=N.MARKET_1X2, selection=N.SEL_AWAY,
+                decimal_odds=3.40, odds_status=OddsStatus.ACTIVE, event_id="ev1", market_id="m1",
+                selection_id="s2", competition="LaLiga", participants=("Sevilla", "Betis"),
+                start_time_utc=NOW + timedelta(hours=3), phase=Phase.PREMATCH, market_period="ft",
+                captured_at=t1,
+            ),
+        ]
+        assert db.save_records(recs, save_events=True) == 2
+        ev = db.conn.execute("SELECT COUNT(*) AS n, MIN(first_seen_at) AS fs, MAX(last_seen_at) AS ls FROM events").fetchone()
+        assert (ev["n"], ev["fs"], ev["ls"]) == (1, t0.isoformat(), t1.isoformat())
+        assert db.stats()["odds_snapshots"] == 2
+
+        invalid = OddsRecord(
+            bookmaker="paf", sport="soccer", market_type=N.MARKET_1X2, selection=N.SEL_HOME,
+            decimal_odds=None, odds_status=OddsStatus.ACTIVE, event_id="ev2", market_id="m2",
+            selection_id="s3", competition="LaLiga", participants=("Sevilla", "Betis"),
+            start_time_utc=NOW + timedelta(hours=3), phase=Phase.PREMATCH, market_period="ft",
+            captured_at=t0,
+        )
+        with pytest.raises(StorageError):
+            db.save_records([recs[0], invalid], save_events=True)
+        assert db.stats()["odds_snapshots"] == 2
+    finally:
+        db.close()
+
+
+def test_confirmed_prematch_surebet_survives_in_flight_and_bet365_window_until_odds_move(monkeypatch):
+    import main as monitor
+    from scrapers.base import BaseScraper, EventOddsSnapshot
+
+    clock = {"now": NOW, "mono": 100.0}
+    monkeypatch.setattr(monitor, "utcnow", lambda: clock["now"])
+    monkeypatch.setattr(monitor.time, "monotonic", lambda: clock["mono"])
+
+    def _pair(book, p_over, p_under, cap):
+        return [
+            OddsRecord(
+                bookmaker=book, sport="soccer", market_type=N.MARKET_OVER_UNDER, market_period="ft",
+                market_variant="goals", market_line="2.5", selection=sel, decimal_odds=odd,
+                odds_status=OddsStatus.ACTIVE, event_id=f"ev-{book}", market_id=f"mk-{book}",
+                selection_id=sel.lower(), competition="Tercera", participants=("Medan", "Bekasi"),
+                start_time_utc=NOW + timedelta(hours=5), phase=Phase.PREMATCH, captured_at=cap,
+            )
+            for sel, odd in ((N.SEL_OVER, p_over), (N.SEL_UNDER, p_under))
+        ]
+
+    class _MockFree(BaseScraper):
+        def __init__(self, key_name, prices):
+            super().__init__(AppConfig(), ScraperConfig(key=key_name))
+            self.key = key_name
+            self.prices = prices
+            self.calls = 0
+
+        def fetch(self):
+            return []
+
+        def fetch_event(self, event_id, *, market_id=None, sport=None, phase=Phase.PREMATCH):
+            self.calls += 1
+            return EventOddsSnapshot(_pair(self.key, *self.prices, clock["now"]), clock["now"])
+
+    # Cas A: PAF + Betway confirmada en t=0, conserva confirmació amb Betway en vol en t=60s i caduca si cauen quotes
+    t0 = clock["now"]
+    state = monitor.MonitorState(latest_records={
+        "paf": _pair("paf", 2.25, 1.55, t0),
+        "betway": _pair("betway", 1.60, 2.20, t0),
+    })
+    paf_sc = _MockFree("paf", (2.25, 1.55))
+    bw_sc = _MockFree("betway", (1.60, 2.20))
+    instances = {"paf": paf_sc, "betway": bw_sc}
+    opps0 = monitor._verify_candidate_surebets(state, instances, min_roi=0.01)
+    assert len(opps0) == 1
+
+    clock["now"] = t0 + timedelta(seconds=60)
+    clock["mono"] += 60.0
+    opps1 = monitor._verify_candidate_surebets(state, instances, min_roi=0.01, in_flight={"betway": object()})
+    assert len(opps1) == 1
+    bw_leg = next(l for l in opps1[0].legs if l.bookmaker == "betway")
+    assert bw_leg.captured_at == t0.isoformat()  # timestamp original preservat sense renovar
+
+    # Si PAF baixa quota i desapareix el ROI positiu, s'elimina immediatament
+    paf_sc.prices = (1.70, 1.90)
+    clock["now"] = t0 + timedelta(seconds=80)
+    clock["mono"] += 20.0
+    assert monitor._verify_candidate_surebets(state, instances, min_roi=0.01, in_flight={"betway": object()}) == []
+    assert opps0[0].id not in state.confirmed_prematch_legs
+
+    # Cas B: PAF + Bet365 confirmada en t=0; en t=120s segueix confirmada sense gastar crèdit extra,
+    # mentre una candidata nova de Bet365 no confirmada prèviament continua en pending
+    b365_calls = []
+
+    class _MockBet365(BaseScraper):
+        key = "bet365"
+
+        def __init__(self):
+            super().__init__(AppConfig(), ScraperConfig(key="bet365"))
+            self.last_reservation_mono = None
+
+        def fetch(self):
+            b365_calls.append(1)
+            return []
+
+    t_b0 = clock["now"]
+    state_b = monitor.MonitorState(latest_records={
+        "paf": _pair("paf", 2.25, 1.55, t_b0),
+        "bet365": _pair("bet365", 1.60, 2.20, t_b0 - timedelta(seconds=10)),
+    })
+    paf_b = _MockFree("paf", (2.25, 1.55))
+    b365_sc = _MockBet365()
+    confirmed_b0 = monitor._verify_candidate_surebets(state_b, {"paf": paf_b, "bet365": b365_sc}, min_roi=0.01)
+    assert len(confirmed_b0) == 1
+
+    clock["now"] = t_b0 + timedelta(seconds=120)
+    clock["mono"] += 120.0
+    confirmed_b1 = monitor._verify_candidate_surebets(
+        state_b, {"paf": paf_b, "bet365": b365_sc}, min_roi=0.01, in_flight={"bet365": object()},
+    )
+    assert len(confirmed_b1) == 1
+    assert b365_calls == []
+    b365_leg = next(l for l in confirmed_b1[0].legs if l.bookmaker == "bet365")
+    assert b365_leg.captured_at == (t_b0 - timedelta(seconds=10)).isoformat()
+
+    fresh_unconfirmed = monitor.MonitorState(latest_records={
+        "paf": _pair("paf", 2.25, 1.55, clock["now"]),
+        "bet365": _pair("bet365", 1.60, 2.20, clock["now"] - timedelta(seconds=60)),
+    })
+    assert monitor._verify_candidate_surebets(
+        fresh_unconfirmed, {"paf": paf_b, "bet365": b365_sc}, min_roi=0.01, in_flight={"bet365": object()},
+    ) == []
+    assert list(fresh_unconfirmed.last_verification.values()) == ["pending"]
+
+
+def test_deferred_db_apply_updates_memory_before_disk_persistence(tmp_path: Path):
+    import main as monitor
+    from scrapers.base import ScraperRunResult
+    from storage.database import Database
+
+    db = Database(tmp_path / "defer.db")
+    try:
+        rec = OddsRecord(
+            bookmaker="bet365", sport="soccer", market_type=N.MARKET_1X2, selection=N.SEL_HOME,
+            decimal_odds=2.30, odds_status=OddsStatus.ACTIVE, event_id="evd", market_id="md",
+            selection_id="sd", competition="LaLiga", participants=("A", "B"),
+            start_time_utc=NOW + timedelta(hours=3), phase=Phase.PREMATCH, market_period="ft",
+            captured_at=NOW,
+        )
+        sc = SimpleNamespace(key="bet365")
+        res = ScraperRunResult(
+            bookmaker="bet365", started_at=NOW, finished_at=NOW, status="ok",
+            events_seen=1, records=1, records_list=[rec],
+        )
+        state = monitor.MonitorState()
+        assert monitor._apply_scraper_result(sc, res, db, True, state, defer_db=True) is True
+        assert state.latest_records["bet365"] == [rec]
+        assert state.bookmakers_status["bet365"]["odds_count"] == 1
+        assert db.stats()["odds_snapshots"] == 0
+        assert monitor._persist_scraper_result(sc, res, db) == 1
+        assert db.stats()["odds_snapshots"] == 1
+        assert db.stats()["scraper_runs"] == 1
+    finally:
+        db.close()

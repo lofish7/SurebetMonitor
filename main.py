@@ -57,6 +57,7 @@ class MonitorState:
     verify_cooldowns: Dict[Tuple[str, str, str], float] = field(default_factory=dict)
     last_bet365_verify_mono: float = 0.0
     last_verification: Dict[str, str] = field(default_factory=dict)
+    confirmed_prematch_legs: Dict[str, Dict[str, Tuple[tuple, datetime]]] = field(default_factory=dict)
 
 
 def build_active_scrapers(config) -> Dict[str, BaseScraper]:
@@ -104,6 +105,30 @@ def _update_bookie_status(
     }
 
 
+def _persist_scraper_result(
+    scraper: BaseScraper,
+    result: ScraperRunResult,
+    db: Database,
+) -> int:
+    saved_count = 0
+    if result.records_list:
+        saved_count = db.save_records(result.records_list, save_events=True)
+        result.records = saved_count
+    db.record_run(
+        bookmaker=scraper.key,
+        started_at=result.started_at,
+        finished_at=result.finished_at,
+        status=result.status,
+        events_seen=result.events_seen,
+        records_saved=saved_count,
+        bytes_transferred=result.bytes_transferred,
+        duration_ms=result.duration_ms,
+        cpu_seconds=result.cpu_seconds,
+        error=result.error,
+    )
+    return saved_count
+
+
 def _apply_scraper_result(
     scraper: BaseScraper,
     result: ScraperRunResult,
@@ -112,6 +137,7 @@ def _apply_scraper_result(
     state: MonitorState,
     *,
     preserve_on_failure: bool = False,
+    defer_db: bool = False,
 ) -> bool:
     saved_count = 0
     take_raw_payloads = getattr(scraper, "take_raw_payloads", None)
@@ -133,21 +159,10 @@ def _apply_scraper_result(
         ]
 
     if save and db is not None:
-        if result.records_list:
-            saved_count = db.save_records(result.records_list, save_events=True)
-            result.records = saved_count
-        db.record_run(
-            bookmaker=scraper.key,
-            started_at=result.started_at,
-            finished_at=result.finished_at,
-            status=result.status,
-            events_seen=result.events_seen,
-            records_saved=saved_count,
-            bytes_transferred=result.bytes_transferred,
-            duration_ms=result.duration_ms,
-            cpu_seconds=result.cpu_seconds,
-            error=result.error,
-        )
+        if defer_db:
+            saved_count = len(result.records_list) if result.status == "ok" else 0
+        else:
+            saved_count = _persist_scraper_result(scraper, result, db)
 
     _update_bookie_status(state, scraper, result, saved_count=saved_count)
 
@@ -258,6 +273,35 @@ def _verify_candidate_surebets(
     next_due: Optional[Dict[str, float]] = None,
 ) -> List[SurebetOpportunity]:
     started = utcnow()
+    # Purga referències prematch caducades (> 8 min) abans de reavaluar.
+    for opp_id in list(state.confirmed_prematch_legs):
+        kept = {
+            bk: entry
+            for bk, entry in state.confirmed_prematch_legs[opp_id].items()
+            if (started - entry[1]).total_seconds() <= 480.0
+        }
+        if kept:
+            state.confirmed_prematch_legs[opp_id] = kept
+        else:
+            state.confirmed_prematch_legs.pop(opp_id, None)
+
+    def _leg_sig(opp: SurebetOpportunity, leg: BetLeg) -> tuple:
+        return (leg.bookmaker, leg.event_id, leg.market_id, leg.selection_id, opp.phase, leg.captured_at)
+
+    def _is_prev_confirmed(opp: SurebetOpportunity, leg: BetLeg) -> bool:
+        if opp.phase != Phase.PREMATCH.value:
+            return False
+        entry = state.confirmed_prematch_legs.get(opp.id, {}).get(leg.bookmaker)
+        return entry is not None and entry[0] == _leg_sig(opp, leg)
+
+    def _unconfirmed_bet365_needs_check(opp: SurebetOpportunity, now: datetime) -> bool:
+        for leg in opp.legs:
+            if leg.bookmaker == "bet365":
+                cap = _capture_time(leg)
+                if (cap is None or (now - cap).total_seconds() >= 45.0) and not _is_prev_confirmed(opp, leg):
+                    return True
+        return False
+
     initial = _verification_candidates(state, started)
     initial_ids = {opp.id for opp in initial}
     free_required_ids = {opp.id for opp in initial if _needs_free_check(opp, started)}
@@ -307,6 +351,7 @@ def _verify_candidate_surebets(
         return results
 
     checked = set()
+    failed_checks = set()
     free_checks = 0
     if requests_by_book:
         with ThreadPoolExecutor(max_workers=min(6, len(requests_by_book))) as pool:
@@ -317,6 +362,8 @@ def _verify_candidate_surebets(
                     cooldown = 4.0 if phase == Phase.LIVE.value else 15.0
                     state.verify_cooldowns[key] = ended_mono + cooldown
                     free_checks += 1
+                    if records is None:
+                        failed_checks.add(key)
                     applied = _merge_verified_records(
                         state, book, event_id, records, market_ids=scope, checked_at=checked_at,
                     )
@@ -334,7 +381,7 @@ def _verify_candidate_surebets(
     now_mono = time.monotonic()
     old_reservation = getattr(bet365, "last_reservation_mono", None)
     needs_bet365 = any(
-        opp.id in initial_ids and opp.roi_percent >= _BET365_MIN_ROI_PERCENT and _needs_bet365_check(opp, after_free)
+        opp.id in initial_ids and opp.roi_percent >= _BET365_MIN_ROI_PERCENT and _unconfirmed_bet365_needs_check(opp, after_free)
         for opp in remaining
     )
     if (
@@ -364,6 +411,11 @@ def _verify_candidate_surebets(
         [record for records in state.latest_records.values() for record in records],
         min_roi=min_roi, now_utc=final_time,
     )
+    strict_pos_ids = {opp.id for opp in strict if opp.roi_percent > 0}
+    for opp_id in list(state.confirmed_prematch_legs):
+        if opp_id not in strict_pos_ids:
+            state.confirmed_prematch_legs.pop(opp_id, None)
+
     pending_ids = {opp.id for opp in remaining}
     state.last_verification = {
         opp.id: "pending" if opp.id in pending_ids else "discarded" for opp in initial
@@ -373,21 +425,34 @@ def _verify_candidate_surebets(
         if opp.roi_percent <= 0:
             confirmed.append(opp)
             continue
-        if opp.id not in initial_ids or _needs_bet365_check(opp, final_time):
+        if opp.id not in initial_ids or _unconfirmed_bet365_needs_check(opp, final_time):
             continue
         if opp.id in free_required_ids or _needs_free_check(opp, final_time):
             missing = False
             threshold = 3.0 if opp.phase == Phase.LIVE.value else 25.0
             for leg in opp.legs:
-                signature = (leg.bookmaker, leg.event_id, leg.market_id, leg.selection_id, opp.phase, leg.captured_at)
+                signature = _leg_sig(opp, leg)
                 captured = _capture_time(leg)
                 if leg.bookmaker in _FREE_CHECK_BOOKS:
-                    missing |= signature not in checked
+                    key = (leg.bookmaker, leg.event_id, opp.phase)
+                    in_cooldown_or_busy = (
+                        leg.bookmaker in active
+                        or (key in state.verify_cooldowns and key not in failed_checks)
+                    )
+                    missing |= (signature not in checked) and not (
+                        _is_prev_confirmed(opp, leg) and in_cooldown_or_busy
+                    )
                 elif leg.bookmaker != "bet365":
                     missing |= captured is None or (final_time - captured).total_seconds() >= threshold
             if missing:
                 continue
         state.last_verification[opp.id] = "confirmed"
+        if opp.phase == Phase.PREMATCH.value:
+            state.confirmed_prematch_legs[opp.id] = {
+                leg.bookmaker: (_leg_sig(opp, leg), cap)
+                for leg in opp.legs
+                if (cap := _capture_time(leg)) is not None
+            }
         confirmed.append(opp)
 
     if initial:
@@ -580,8 +645,9 @@ def main(argv: list | None = None) -> int:
             while True:
                 now_mono = time.monotonic()
                 dirty = False
+                pending_db_saves: List[Tuple[BaseScraper, ScraperRunResult]] = []
 
-                # 1. Recollir tasques acabades
+                # 1. Recollir tasques acabades (memòria immediata; escriptura a SQLite després de publicar)
                 for k in list(in_flight.keys()):
                     fut = in_flight[k]
                     if fut.done():
@@ -591,7 +657,9 @@ def main(argv: list | None = None) -> int:
                         res = None
                         try:
                             res = fut.result()
-                            _apply_scraper_result(scraper, res, db, args.save, state)
+                            _apply_scraper_result(scraper, res, db, args.save, state, defer_db=True)
+                            if args.save and db is not None:
+                                pending_db_saves.append((scraper, res))
                         except Exception as exc:
                             state.latest_records.pop(k, None)
                             state.bookmakers_status[k] = {
@@ -619,6 +687,13 @@ def main(argv: list | None = None) -> int:
                         state, instances, publisher, evaluate_arbs=args.arbs,
                         config=config, db=db, save=args.save, in_flight=in_flight, next_due=next_due,
                     )
+
+                # 3b. Persistència diferida a SQLite (no caduca la finestra de 45 s de Bet365)
+                for sc, res in pending_db_saves:
+                    try:
+                        _persist_scraper_result(sc, res, db)
+                    except Exception as exc:
+                        logger.warning("SQLite: error persistint cicle de %s: %s", sc.key, exc)
 
                 # 4. Retenció SQLite horària
                 if db is not None and (now_mono - last_prune) >= 3600.0:

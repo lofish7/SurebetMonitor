@@ -67,6 +67,8 @@ CREATE TABLE IF NOT EXISTS odds_snapshots (
 );
 CREATE INDEX IF NOT EXISTS idx_odds_lookup
     ON odds_snapshots (bookmaker, sport, event_id, market_type, captured_at);
+CREATE INDEX IF NOT EXISTS idx_odds_captured_at
+    ON odds_snapshots (captured_at);
 CREATE TABLE IF NOT EXISTS raw_payloads (
     sha256      TEXT PRIMARY KEY,
     bookmaker   TEXT NOT NULL,
@@ -94,6 +96,24 @@ _EXTRA_ODDS_COLUMNS = (
     ("max_stake", "REAL"),
     ("boost_label", "TEXT"),
     ("settlement_rule", "TEXT"),
+)
+
+_UPSERT_EVENT_SQL = (
+    "INSERT INTO events (bookmaker, event_id, sport, competition, participants, "
+    "start_time_utc, phase, event_url, first_seen_at, last_seen_at) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+    "ON CONFLICT (bookmaker, sport, event_id, competition) DO UPDATE SET "
+    "participants=excluded.participants, start_time_utc=excluded.start_time_utc, "
+    "phase=excluded.phase, event_url=excluded.event_url, last_seen_at=excluded.last_seen_at"
+)
+
+_INSERT_ODDS_SQL = (
+    "INSERT INTO odds_snapshots (bookmaker, event_id, sport, competition, market_type, "
+    "market_period, market_line, market_variant, selection, market_id, selection_id, "
+    "decimal_odds, odds_status, phase, start_time_utc, captured_at, source_updated_at, "
+    "event_url, liquidity, commission_rate, raw_ref, scraper_version, "
+    "is_boosted, max_stake, boost_label, settlement_rule) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 )
 
 
@@ -238,17 +258,13 @@ class Database:
 
     def upsert_event(self, record: OddsRecord, seen_at: datetime) -> None:
         participants = "|".join(record.participants) if record.participants else None
+        seen_iso = _iso(seen_at)
         try:
             self.conn.execute(
-                "INSERT INTO events (bookmaker, event_id, sport, competition, participants, "
-                "start_time_utc, phase, event_url, first_seen_at, last_seen_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT (bookmaker, sport, event_id, competition) DO UPDATE SET "
-                "participants=excluded.participants, start_time_utc=excluded.start_time_utc, "
-                "phase=excluded.phase, event_url=excluded.event_url, last_seen_at=excluded.last_seen_at",
+                _UPSERT_EVENT_SQL,
                 (record.bookmaker, record.event_id, record.sport, record.competition,
                  participants, _iso(record.start_time_utc), record.phase.value,
-                 record.event_url, _iso(seen_at), _iso(seen_at)),
+                 record.event_url, seen_iso, seen_iso),
             )
         except sqlite3.Error as exc:
             raise StorageError(f"Error fent upsert d'event: {exc}") from exc
@@ -256,36 +272,59 @@ class Database:
     # ------------------------------------------------------------------- odds
 
     def save_records(self, records: Iterable[OddsRecord], *, save_events: bool = True) -> int:
-        """Inserta snapshots append-only. Retorna quants s'han insertat."""
-        saved = 0
-        try:
-            for rec in records:
-                problems = rec.validation_problems()
-                if problems:
-                    raise StorageError(f"OddsRecord invàlid: {problems}")
-                if save_events:
-                    self.upsert_event(rec, rec.captured_at)
-                self.conn.execute(
-                    "INSERT INTO odds_snapshots (bookmaker, event_id, sport, competition, market_type, "
-                    "market_period, market_line, market_variant, selection, market_id, selection_id, "
-                    "decimal_odds, odds_status, phase, start_time_utc, captured_at, source_updated_at, "
-                    "event_url, liquidity, commission_rate, raw_ref, scraper_version, "
-                    "is_boosted, max_stake, boost_label, settlement_rule) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (rec.bookmaker, rec.event_id, rec.sport, rec.competition, rec.market_type,
-                     rec.market_period, rec.market_line, rec.market_variant, rec.selection,
-                     rec.market_id, rec.selection_id, rec.decimal_odds, rec.odds_status.value,
-                     rec.phase.value, _iso(rec.start_time_utc), _iso(rec.captured_at),
-                     _iso(rec.source_updated_at), rec.event_url, rec.liquidity,
-                     rec.commission_rate, rec.raw_ref, rec.scraper_version,
-                     1 if rec.is_boosted else 0, rec.max_stake, rec.boost_label, rec.settlement_rule),
+        """Inserta snapshots append-only en lot. Retorna quants s'han insertat."""
+        snapshot_rows = []
+        event_dedup = {}
+        event_null_rows = []
+        for rec in records:
+            problems = rec.validation_problems()
+            if problems:
+                raise StorageError(f"OddsRecord invàlid: {problems}")
+            cap_iso = _iso(rec.captured_at)
+            start_iso = _iso(rec.start_time_utc)
+            snapshot_rows.append((
+                rec.bookmaker, rec.event_id, rec.sport, rec.competition, rec.market_type,
+                rec.market_period, rec.market_line, rec.market_variant, rec.selection,
+                rec.market_id, rec.selection_id, rec.decimal_odds, rec.odds_status.value,
+                rec.phase.value, start_iso, cap_iso,
+                _iso(rec.source_updated_at), rec.event_url, rec.liquidity,
+                rec.commission_rate, rec.raw_ref, rec.scraper_version,
+                1 if rec.is_boosted else 0, rec.max_stake, rec.boost_label, rec.settlement_rule,
+            ))
+            if save_events:
+                participants = "|".join(rec.participants) if rec.participants else None
+                ev_tuple = (
+                    rec.bookmaker, rec.event_id, rec.sport, rec.competition,
+                    participants, start_iso, rec.phase.value,
+                    rec.event_url, cap_iso, cap_iso,
                 )
-                saved += 1
+                if rec.event_id is not None and rec.competition is not None:
+                    ekey = (rec.bookmaker, rec.sport, rec.event_id, rec.competition)
+                    prev = event_dedup.get(ekey)
+                    if prev is None:
+                        event_dedup[ekey] = ev_tuple
+                    else:
+                        first_seen = prev[8] if prev[8] <= cap_iso else cap_iso
+                        last_seen = prev[9] if prev[9] >= cap_iso else cap_iso
+                        event_dedup[ekey] = (
+                            rec.bookmaker, rec.event_id, rec.sport, rec.competition,
+                            participants, start_iso, rec.phase.value,
+                            rec.event_url, first_seen, last_seen,
+                        )
+                else:
+                    event_null_rows.append(ev_tuple)
+        try:
+            if save_events:
+                event_rows = list(event_dedup.values()) + event_null_rows
+                if event_rows:
+                    self.conn.executemany(_UPSERT_EVENT_SQL, event_rows)
+            if snapshot_rows:
+                self.conn.executemany(_INSERT_ODDS_SQL, snapshot_rows)
             self.conn.commit()
         except sqlite3.Error as exc:
             self.conn.rollback()
             raise StorageError(f"Error guardant quotes: {exc}") from exc
-        return saved
+        return len(snapshot_rows)
 
     def latest_odds(self, bookmaker: str, limit: int = 50) -> list:
         rows = self.conn.execute(
