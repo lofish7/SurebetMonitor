@@ -116,6 +116,7 @@ _ODD_EVEN_TYPE_MAP: Dict[int, str] = {70: "ODD", 72: "EVEN"}
 
 _MARKET_TYPE_SPEC: Dict[int, Tuple[str, str, Optional[str]]] = {
     1: (N.MARKET_1X2, "ft", None),
+    20135: (N.MARKET_1X2, "ft", None),
     60: (N.MARKET_1X2, "1h", None),
     443: (N.MARKET_1X2, "p1", None),
     10: (N.MARKET_DOUBLE_CHANCE, "ft", None),
@@ -403,7 +404,13 @@ class JokerbetScraper(BaseScraper):
         m_type_id = market.get("typeId")
         m_name = str(market.get("name") or "")
         m_name_low = m_name.lower()
-        is_boosted = "mejorada" in m_name_low or "boost" in m_name_low or "0%" in m_name_low
+        is_boosted = (
+            "mejorada" in m_name_low
+            or "boost" in m_name_low
+            or "0%" in m_name_low
+            or "supercuota" in m_name_low
+            or "super cuota" in m_name_low
+        )
         o_name = str(odd.get("name") or "").strip()
         o_type_id = odd.get("typeId")
 
@@ -434,6 +441,14 @@ class JokerbetScraper(BaseScraper):
                 sel = _1X2_ODD_TYPE_MAP.get(o_type_id) or N.canonical_selection(o_name, N.MARKET_1X2)
                 if sel not in (N.SEL_HOME, N.SEL_DRAW, N.SEL_AWAY):
                     sel = None
+                    norm_o = N.normalize_team_name(o_name)
+                    if norm_o in ("empate", "empat", "draw", "x"):
+                        sel = N.SEL_DRAW
+                    elif participants and len(participants) >= 2:
+                        if norm_o == N.normalize_team_name(participants[0]):
+                            sel = N.SEL_HOME
+                        elif norm_o == N.normalize_team_name(participants[1]):
+                            sel = N.SEL_AWAY
             elif mtype == N.MARKET_DOUBLE_CHANCE:
                 sel = _DC_ODD_TYPE_MAP.get(o_type_id)
                 if sel is None and participants and len(participants) >= 2:
@@ -524,6 +539,8 @@ class JokerbetScraper(BaseScraper):
             participants=participants,
             raw_sha256=raw_sha256,
         )
+        if self._options.get("skip_other", False) and m_type == N.MARKET_OTHER and not is_boosted:
+            return None
 
         raw_price = odd.get("price")
         decimal_odds: Optional[float] = None
@@ -801,7 +818,7 @@ class JokerbetScraper(BaseScraper):
             return [
                 r for r in records
                 if (market_id is None or r.market_id == market_id)
-                and (not self._options.get("skip_other", False) or r.market_type != N.MARKET_OTHER)
+                and (not self._options.get("skip_other", False) or r.market_type != N.MARKET_OTHER or r.is_boosted)
             ]
 
         return self._run_event_check(check)

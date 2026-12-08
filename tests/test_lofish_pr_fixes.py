@@ -257,22 +257,34 @@ def test_betfair_cards_and_betway_dnb_btts_and_jokerbet_odd_even():
     assert r_fb[:5] == (N.MARKET_ODD_EVEN, "EVEN", "2h", None, "goals")
 
 
-def test_bet365_quota_defaults_and_env_override(monkeypatch, tmp_path: Path):
+def test_bet365_quota_env_and_config_cannot_raise_main_limits(monkeypatch, tmp_path: Path):
     monkeypatch.setattr("scrapers.bet365.worktree_path", lambda rel: tmp_path / "q.json")
-    monkeypatch.setattr("scrapers.bet365.get_env_secret", lambda name: None)
-    default_scraper = Bet365Scraper(AppConfig(), ScraperConfig(key="bet365", options={}))
-    assert (default_scraper.quota.hard_limit, default_scraper.quota.preventive_global_stop) == (500, 480)
-
     env_map = {
-        "MOVIODDS_HARD_MONTHLY_LIMIT": "5000",
-        "MOVIODDS_PREVENTIVE_STOP": "4800",
-        "MOVIODDS_LOCAL_MONTHLY_CAP": "5000",
+        "MOVIODDS_HARD_MONTHLY_LIMIT": "9000",
+        "MOVIODDS_PREVENTIVE_STOP": "8500",
+        "MOVIODDS_LOCAL_MONTHLY_CAP": "9000",
     }
     monkeypatch.setattr("scrapers.bet365.get_env_secret", lambda name: env_map.get(name))
-    paid_scraper = Bet365Scraper(AppConfig(), ScraperConfig(key="bet365", options={}))
-    assert (paid_scraper.quota.hard_limit, paid_scraper.quota.preventive_global_stop, paid_scraper.quota.local_monthly_cap) == (5000, 4800, 5000)
-    assert paid_scraper.quota.can_spend(600, now_utc=NOW)[0] is True
-    assert MoviOddsQuotaGuard(tmp_path / "q2.json", hard_limit=5000, preventive_global_stop=4800).hard_limit == 5000
+    scraper = Bet365Scraper(
+        AppConfig(),
+        ScraperConfig(
+            key="bet365",
+            options={
+                "hard_monthly_limit": 9000,
+                "preventive_global_stop": 8500,
+                "local_monthly_cap": 9000,
+            },
+        ),
+    )
+    assert (scraper.quota.hard_limit, scraper.quota.preventive_global_stop, scraper.quota.local_monthly_cap) == (500, 480, 500)
+    assert scraper.quota.can_spend(480, now_utc=NOW)[0] is True
+    assert scraper.quota.can_spend(481, now_utc=NOW)[0] is False
+
+    # Also clamp direct constructor callers, not only environment and JSON config.
+    direct = MoviOddsQuotaGuard(
+        tmp_path / "q2.json", hard_limit=9000, preventive_global_stop=8500, local_monthly_cap=9000,
+    )
+    assert (direct.hard_limit, direct.preventive_global_stop, direct.local_monthly_cap) == (500, 480, 500)
 
 
 def test_williamhill_fetch_event_uses_cached_competition_and_handles_absence_and_403(monkeypatch, tmp_path: Path):
@@ -814,3 +826,245 @@ def test_deferred_db_apply_updates_memory_before_disk_persistence(tmp_path: Path
         assert db.stats()["scraper_runs"] == 1
     finally:
         db.close()
+
+
+def test_betfair_skip_other_prefilters_before_get_market_prices_and_paces_batches(monkeypatch):
+    import json
+    from core.errors import RateLimitedError
+    from core.http_client import FetchResult
+
+    sb_markets = {
+        "m_1x2": {
+            "marketType": "MATCH_ODDS",
+            "marketName": "Cuotas de partido",
+            "eventId": "ev1",
+            "runners": [
+                {"selectionId": 101, "runnerName": "Sevilla"},
+                {"selectionId": 58805, "runnerName": "Empate"},
+                {"selectionId": 102, "runnerName": "Betis"},
+            ],
+        },
+        "m_cs": {
+            "marketType": "CORRECT_SCORE",
+            "marketName": "Marcador exacto",
+            "eventId": "ev1",
+            "runners": [{"selectionId": 201, "runnerName": "1 - 0"}],
+        },
+        "m_fgs": {
+            "marketType": "FIRST_GOAL_SCORER",
+            "marketName": "Primer goleador",
+            "eventId": "ev1",
+            "runners": [{"selectionId": 202, "runnerName": "Jugador"}],
+        },
+        "m_combo": {
+            "marketType": "MATCH_ODDS_AND_OVER/UNDER_2.5_GOALS",
+            "marketName": "Cuotas de partido y Más/Menos 2.5",
+            "eventId": "ev1",
+            "runners": [{"selectionId": 204, "runnerName": "Sevilla y Más de 2.5"}],
+        },
+        "m_promo": {
+            "marketType": "TO_GET_PROMOTED_SGX",
+            "marketName": "Ascenso 2026/27",
+            "eventId": "ev1",
+            "runners": [{"selectionId": 205, "runnerName": "Sevilla"}],
+        },
+        "m_boost": {
+            "marketType": "ENHANCED_SPECIAL",
+            "marketName": "Super Cuota Mejorada Sevilla",
+            "eventId": "ev1",
+            "runners": [{"selectionId": 203, "runnerName": "Sevilla gana"}],
+        },
+    }
+    for idx in range(75):
+        sb_markets[f"m_ou_{idx}"] = {
+            "marketType": "OVER_UNDER_25",
+            "marketName": "Más/Menos de 2.5 goles",
+            "eventId": "ev1",
+            "runners": [
+                {"selectionId": 3000 + idx * 2, "runnerName": "Más de 2.5"},
+                {"selectionId": 3001 + idx * 2, "runnerName": "Menos de 2.5"},
+            ],
+        }
+
+    active_markets = dict(sb_markets)
+    price_batches = []
+    sleeps = []
+    rate_limit_mode = {"enabled": False, "calls": 0}
+
+    def fake_fetch(_client, _method, url, *, json_body=None):
+        if "search" in url:
+            facets = (json_body or {}).get("facets") or []
+            if facets and facets[0].get("type") == "EVENT_TYPE":
+                return FetchResult(url, status=200, text=json.dumps({"attachments": {"eventTypes": {"1": {"name": "Fútbol"}}}}))
+            return FetchResult(url, status=200, text=json.dumps({
+                "attachments": {
+                    "events": {"ev1": {"name": "Sevilla - Betis", "competitionId": "c1", "openDate": "2026-12-08T20:00:00Z"}},
+                    "competitions": {"c1": {"name": "LaLiga"}},
+                    "sportsBookMarkets": active_markets,
+                }
+            }))
+        if rate_limit_mode["enabled"]:
+            rate_limit_mode["calls"] += 1
+            return FetchResult(url, status=429, text="<html><title>Just a moment...</title></html>", error="rate_limited")
+        mids = list((json_body or {}).get("marketIds") or [])
+        price_batches.append(mids)
+        docs = [
+            {
+                "marketId": mid,
+                "inplay": False,
+                "marketStatus": "OPEN",
+                "runnerDetails": [
+                    {
+                        "selectionId": r["selectionId"],
+                        "runnerStatus": "ACTIVE",
+                        "winRunnerOdds": {"decimalDisplayOdds": {"decimalOdds": 2.1}},
+                    }
+                    for r in active_markets[mid]["runners"]
+                ],
+            }
+            for mid in mids
+        ]
+        return FetchResult(url, status=200, text=json.dumps(docs))
+
+    monkeypatch.setattr("scrapers.betfair_sportsbook.fetch_httpx", fake_fetch)
+    monkeypatch.setattr("scrapers.betfair_sportsbook.time.sleep", lambda s: sleeps.append(s))
+
+    bf = BetfairSportsbookScraper(
+        AppConfig(),
+        ScraperConfig(key="betfair_sportsbook", options={"skip_other": True, "request_delay_seconds": 0.25}),
+    )
+    recs = bf.fetch()
+    queried_mids = {mid for batch in price_batches for mid in batch}
+    assert len(price_batches) == 2
+    assert sleeps == [0.25]
+    assert {"m_1x2", "m_boost"} <= queried_mids
+    assert all(m not in queried_mids for m in ("m_cs", "m_fgs", "m_combo", "m_promo"))
+    assert {r.market_id for r in recs if r.market_type == N.MARKET_OTHER} == {"m_boost"}
+    assert any(r.market_type == N.MARKET_1X2 for r in recs)
+
+    # Priority + rotation within max_price_batches=1, price_batch_size=3
+    active_markets = {
+        k: sb_markets[k] for k in ("m_1x2", "m_boost")
+    }
+    for idx in range(4):
+        active_markets[f"m_sec_{idx}"] = {
+            "marketType": "OVER_UNDER_45",
+            "marketName": "Más/Menos de 4.5 goles",
+            "eventId": "ev1",
+            "runners": [
+                {"selectionId": 4000 + idx * 2, "runnerName": "Más de 4.5"},
+                {"selectionId": 4001 + idx * 2, "runnerName": "Menos de 4.5"},
+            ],
+        }
+    bf_rot = BetfairSportsbookScraper(
+        AppConfig(),
+        ScraperConfig(
+            key="betfair_sportsbook",
+            options={"skip_other": True, "max_price_batches": 1, "price_batch_size": 3, "request_delay_seconds": 0.0},
+        ),
+    )
+    price_batches.clear()
+    bf_rot.fetch()
+    assert len(price_batches) == 1 and len(price_batches[0]) == 3
+    cycle1 = set(price_batches[0])
+    assert {"m_boost", "m_1x2"} < cycle1
+
+    price_batches.clear()
+    bf_rot.fetch()
+    assert len(price_batches) == 1 and len(price_batches[0]) == 3
+    cycle2 = set(price_batches[0])
+    assert {"m_boost", "m_1x2"} < cycle2
+    assert (cycle1 - {"m_boost", "m_1x2"}) != (cycle2 - {"m_boost", "m_1x2"})
+
+    # HTTP 429 without Retry-After fails immediately (no retries) with 600s fallback cooldown
+    rate_limit_mode["enabled"] = True
+    rate_limit_mode["calls"] = 0
+    with pytest.raises(RateLimitedError) as exc_info:
+        bf_rot.fetch()
+    assert rate_limit_mode["calls"] == 1
+    assert exc_info.value.retry_after == 600.0
+
+
+def test_jokerbet_20135_boosted_1x2_classified_and_skip_other_preserves_boosts():
+    jk = JokerbetScraper(AppConfig(), ScraperConfig(key="jokerbet", options={"skip_other": True}))
+    payload = {
+        "sports": [{"id": 66, "name": "Futbol"}],
+        "categories": [{"id": 1, "name": "Espana"}],
+        "champs": [{"id": 10, "name": "LaLiga"}],
+        "competitors": [{"id": 1, "name": "Sevilla"}, {"id": 2, "name": "Malaga"}],
+        "events": [{
+            "id": 8001, "sportId": 66, "catId": 1, "champId": 10,
+            "competitorIds": [1, 2], "marketIds": [101, 102, 103],
+            "startDate": "2026-12-08T20:00:00Z", "isLive": False,
+        }],
+        "markets": [
+            {"id": 101, "typeId": 20135, "name": "1X2 Cuotas Mejoradas", "oddIds": [1001, 1002, 1003]},
+            {"id": 102, "typeId": 46, "name": "Mitad/Final Marcador Exacto", "oddIds": [1004]},
+            {"id": 103, "typeId": 99999, "name": "Cuota Mejorada Especial", "oddIds": [1005]},
+        ],
+        "odds": [
+            {"id": 1001, "typeId": 991, "name": "Sevilla", "price": 1.55, "oddStatus": 0},
+            {"id": 1002, "typeId": 992, "name": "Empate", "price": 4.40, "oddStatus": 0},
+            {"id": 1003, "typeId": 993, "name": "Malaga", "price": 6.60, "oddStatus": 0},
+            {"id": 1004, "typeId": 888, "name": "1-0 / 2-0", "price": 15.0, "oddStatus": 0},
+            {"id": 1005, "typeId": 777, "name": "Promo Especial", "price": 5.0, "oddStatus": 0},
+        ],
+    }
+    recs = jk.parse_upcoming(payload)
+    assert [(r.market_id, r.market_type, r.selection, r.is_boosted, r.settlement_rule) for r in recs] == [
+        ("101", N.MARKET_1X2, N.SEL_HOME, True, "jokerbet_boost"),
+        ("101", N.MARKET_1X2, N.SEL_DRAW, True, "jokerbet_boost"),
+        ("101", N.MARKET_1X2, N.SEL_AWAY, True, "jokerbet_boost"),
+        ("103", N.MARKET_OTHER, "Promo Especial", True, "jokerbet_boost"),
+    ]
+
+
+def test_winamax_paf_skip_other_keeps_boosts_and_default_config_tuned(monkeypatch):
+    import json
+    from core.config import load_config
+    from scrapers.paf import PafScraper
+    from scrapers.winamax import WinamaxScraper
+
+    cfg = load_config()
+    assert cfg.scrapers["betfair_sportsbook"].interval_seconds == 240
+    assert cfg.scrapers["betfair_sportsbook"].options["request_delay_seconds"] == 1.0
+    assert cfg.scrapers["betfair_sportsbook"].options["price_batch_size"] == 75
+    assert cfg.scrapers["betfair_sportsbook"].options["max_price_batches"] == 24
+    assert cfg.scrapers["betfair_sportsbook"].options["rate_limit_cooldown_seconds"] == 600
+    assert cfg.scrapers["jokerbet"].interval_seconds == 150
+    assert cfg.scrapers["paf"].interval_seconds == 120
+    assert cfg.scrapers["betway"].interval_seconds == 210
+    assert cfg.scrapers["winamax"].interval_seconds == 180
+    assert cfg.scrapers["williamhill"].interval_seconds == 600
+    assert cfg.scrapers["bet365"].interval_seconds == 600
+    for k in ("winamax", "paf", "jokerbet", "betfair_sportsbook", "williamhill", "bet365"):
+        assert cfg.scrapers[k].options["skip_other"] is True
+
+    wm_recs = [
+        _rec("winamax", "soccer", N.MARKET_1X2, N.SEL_HOME, 2.1),
+        _rec("winamax", "soccer", N.MARKET_OTHER, "Ganador", 5.0, event_id="w_other", is_boosted=False),
+        _rec("winamax", "soccer", N.MARKET_OTHER, "Supercuota", 4.0, event_id="w_boost", is_boosted=True),
+    ]
+    wm = WinamaxScraper(cfg, ScraperConfig(key="winamax", options={"skip_other": True, "sport_ids": [1], "include_supercuotas": False, "fetch_event_details": False}))
+    monkeypatch.setattr(wm, "_fetch_html", lambda url: "<html></html>")
+    monkeypatch.setattr("scrapers.winamax.extract_preloaded_state", lambda html: {})
+    monkeypatch.setattr(wm, "_capture_raw_state", lambda state, fetched_at=None: None)
+    monkeypatch.setattr(wm, "parse_tournament", lambda *a, **kw: list(wm_recs))
+    wm_out = wm.fetch()
+    assert [(r.market_type, r.is_boosted) for r in wm_out] == [(N.MARKET_1X2, False), (N.MARKET_OTHER, True)]
+
+    paf_recs = [
+        _rec("paf", "soccer", N.MARKET_1X2, N.SEL_HOME, 2.1),
+        _rec("paf", "soccer", N.MARKET_OTHER, "Exact Score", 8.0, event_id="p_other", is_boosted=False),
+        _rec("paf", "soccer", N.MARKET_OTHER, "Promo", 3.5, event_id="p_boost", is_boosted=True),
+    ]
+    paf_sc = PafScraper(cfg, ScraperConfig(key="paf", options={"skip_other": True, "sports": ["football"], "include_live": False}))
+    monkeypatch.setattr(paf_sc, "_get_http", lambda: None)
+    def fake_paf_json(path, *, params=None):
+        if path == "/group.json":
+            return {"group": {"groups": [{"termKey": "football", "eventCount": 1}]}}, "r0"
+        return {"events": [{"event": {"id": 1, "state": "NOT_STARTED"}, "betOffers": [{"id": 10}]}]}, "r1"
+    monkeypatch.setattr(paf_sc, "_http_json", fake_paf_json)
+    monkeypatch.setattr(paf_sc, "_records", lambda *a, **kw: iter(paf_recs))
+    paf_out = paf_sc._fetch_kambi_live()
+    assert [(r.market_type, r.is_boosted) for r in paf_out] == [(N.MARKET_1X2, False), (N.MARKET_OTHER, True)]

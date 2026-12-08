@@ -525,7 +525,7 @@ class WilliamHillScraper(BaseScraper):
                         market_type_label=mt_label,
                         page=page,
                     ):
-                        if skip_other and rec.market_type == N.MARKET_OTHER:
+                        if skip_other and rec.market_type == N.MARKET_OTHER and not rec.is_boosted:
                             continue
                         dk = (str(rec.event_id), str(rec.market_id), str(rec.selection_id))
                         if dk not in seen_keys and (include_live or rec.phase != Phase.LIVE):

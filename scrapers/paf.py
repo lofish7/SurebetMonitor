@@ -650,9 +650,13 @@ class PafScraper(BaseScraper):
                         logger.debug("Paf detall %s error: %s", dfuts[fut], exc)
 
         records: List[OddsRecord] = []
+        skip_other = bool(opts.get("skip_other", False))
         for eid, (ev, phase) in merged_events.items():
             for offer, captured_at, raw_ref in offers_by_event[eid].values():
-                records.extend(self._records(ev, [offer], phase, captured_at, raw_ref))
+                for rec in self._records(ev, [offer], phase, captured_at, raw_ref):
+                    if skip_other and rec.market_type == N.MARKET_OTHER and not rec.is_boosted:
+                        continue
+                    records.append(rec)
         return records
 
     # ------------------------------------------------------------------ mode contracte injectable (tests)

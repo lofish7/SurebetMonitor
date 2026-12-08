@@ -83,10 +83,18 @@ class MoviOddsQuotaGuard:
         local_monthly_cap: Optional[int] = None,
     ):
         self.quota_path = quota_path
-        self.hard_limit = max(1, int(hard_limit))
-        self.preventive_global_stop = min(max(1, int(preventive_global_stop)), self.hard_limit)
+        # These constants are the policy ceiling. Callers may lower a guard, but
+        # configuration or environment overrides must never raise it.
+        self.hard_limit = min(max(1, int(hard_limit)), _HARD_MONTHLY_LIMIT)
+        self.preventive_global_stop = min(
+            max(1, int(preventive_global_stop)), _PREVENTIVE_GLOBAL_STOP, self.hard_limit
+        )
         self.shared_used_offset = max(0, int(shared_used_offset))
-        self.local_monthly_cap = local_monthly_cap
+        self.local_monthly_cap = (
+            min(max(0, int(local_monthly_cap)), self.hard_limit)
+            if local_monthly_cap is not None
+            else None
+        )
 
     def _load_unlocked(self, now_utc: datetime) -> Dict[str, Any]:
         month = now_utc.strftime("%Y-%m")
@@ -277,30 +285,13 @@ class Bet365Scraper(BaseScraper):
         opts = scraper_config.options
         shared_env = get_env_secret("MOVIODDS_SHARED_CREDITS_USED")
         shared_offset = int(shared_env) if (shared_env and shared_env.isdigit()) else int(opts.get("shared_credits_used", 0))
-        hard_env = get_env_secret("MOVIODDS_HARD_MONTHLY_LIMIT")
-        hard_limit = (
-            int(hard_env)
-            if (hard_env and str(hard_env).isdigit())
-            else int(opts.get("hard_monthly_limit", _HARD_MONTHLY_LIMIT))
-        )
-        stop_env = get_env_secret("MOVIODDS_PREVENTIVE_STOP")
-        default_stop = _PREVENTIVE_GLOBAL_STOP if hard_limit == _HARD_MONTHLY_LIMIT else max(1, int(hard_limit * 0.96))
-        preventive_stop = (
-            int(stop_env)
-            if (stop_env and str(stop_env).isdigit())
-            else int(opts.get("preventive_global_stop", default_stop))
-        )
-        local_cap_env = get_env_secret("MOVIODDS_LOCAL_MONTHLY_CAP")
         local_cap_raw = opts.get("local_monthly_cap")
-        if local_cap_env and str(local_cap_env).isdigit():
-            local_cap = int(local_cap_env)
-        else:
-            local_cap = int(local_cap_raw) if local_cap_raw is not None else _DEFAULT_UNKNOWN_SHARED_LOCAL_CAP
+        local_cap = int(local_cap_raw) if local_cap_raw is not None else _DEFAULT_UNKNOWN_SHARED_LOCAL_CAP
         quota_file = worktree_path(str(opts.get("quota_path", "data/moviodds_quota.json")))
         self.quota = MoviOddsQuotaGuard(
             quota_file,
-            hard_limit=hard_limit,
-            preventive_global_stop=preventive_stop,
+            hard_limit=_HARD_MONTHLY_LIMIT,
+            preventive_global_stop=_PREVENTIVE_GLOBAL_STOP,
             shared_used_offset=shared_offset,
             local_monthly_cap=local_cap,
         )
@@ -641,7 +632,7 @@ class Bet365Scraper(BaseScraper):
                     continue
 
                 mtype, sel, mperiod, mline, mvariant, is_boost, rule = self._classify_quote(q, sport, home, away, bo3_total_sets=bo3_total_sets)
-                if opts.get("skip_other", False) and mtype == N.MARKET_OTHER:
+                if opts.get("skip_other", False) and mtype == N.MARKET_OTHER and not is_boost:
                     continue
                 rec = OddsRecord(
                     bookmaker=self.key,

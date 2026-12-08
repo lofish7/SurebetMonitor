@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import re
+import time
 import unicodedata
 from datetime import datetime, timezone
 from threading import Lock
@@ -63,6 +64,17 @@ _EVENT_TYPE_SLUGS: Dict[int, Tuple[str, str]] = {
 _DRAW_SELECTION_ID = 58805
 _BTTS_YES_ID = 30246
 _BTTS_NO_ID = 110503
+_BOOST_MARKET_RE = re.compile(
+    r"\b(?:boost|enhanced|price_boost|odds_boost|supercuota|super\s+cuota|cuota\s+mejorada|mejorada)\b",
+    re.IGNORECASE,
+)
+_MAIN_MARKET_TYPES = frozenset({
+    "MATCH_ODDS", "MONEY_LINE", "DRAW_NO_BET", "BOTH_TEAMS_TO_SCORE",
+    "OVER_UNDER_25", "OVER/UNDER_POINTS", "MATCH_ODDS_HANDICAP",
+    "TOTAL_GAMES", "GAME_HANDICAP", "SET_HANDICAP",
+    "SET_01_WINNER", "SET_1_WINNER", "SET_02_WINNER", "SET_2_WINNER",
+})
+_CORE_SECONDARY_TYPES = frozenset({"HALF_TIME", "OVER_UNDER_15", "OVER_UNDER_35"})
 _MarketMeta = Tuple[Dict[str, Any], str, str, str, Optional[str], Optional[datetime], str, str]
 
 
@@ -121,6 +133,7 @@ class BetfairSportsbookScraper(BaseScraper):
         self._last_bytes_transferred = 0
         self._market_meta_lock = Lock()
         self._market_meta_cache: Dict[str, _MarketMeta] = {}
+        self._secondary_cursor = 0
 
     def _post_json(self, client, url: str, body: Dict[str, Any], *, verification: bool = False) -> Tuple[Any, str]:
         http_cfg = self.config.http
@@ -132,8 +145,9 @@ class BetfairSportsbookScraper(BaseScraper):
             if res.error == "blocked":
                 raise BlockedError(f"Betfair Sportsbook ha denegat l'accés a {url}")
             if res.error == "rate_limited":
+                fallback_cd = float(self.scraper_config.options.get("rate_limit_cooldown_seconds", 600.0))
                 exc = RateLimitedError(f"Betfair Sportsbook rate limit a {url}")
-                exc.retry_after = res.retry_after
+                exc.retry_after = res.retry_after if res.retry_after is not None else fallback_cd
                 raise exc
             if res.error is not None:
                 raise NetworkError(f"Betfair error ({res.error}) a {url}")
@@ -152,6 +166,7 @@ class BetfairSportsbookScraper(BaseScraper):
             on_retry=lambda n, msg, wait: logger.warning(
                 "Betfair SB retry %d: %s (esperant %.1fs)", n, msg, wait
             ),
+            retry_rate_limited=False,
         )
 
     def _discover_event_types(self, client) -> List[int]:
@@ -329,6 +344,33 @@ class BetfairSportsbookScraper(BaseScraper):
             out.append((r, N.MARKET_OTHER, sel_other, None, hcap_s, f"bf_{m_type.lower() or _slugify(m_name)}"))
         return out
 
+    @classmethod
+    def _is_useful_market(
+        cls,
+        sport_slug: str,
+        m_meta: Dict[str, Any],
+        home_team: str,
+        away_team: str,
+    ) -> bool:
+        """Retorna True si el mercat té tipus útil per a arbitratge o sembla promocional."""
+        m_type = str(m_meta.get("marketType") or "")
+        m_name = str(m_meta.get("marketName") or "")
+        if _BOOST_MARKET_RE.search(m_type) or _BOOST_MARKET_RE.search(m_name):
+            return True
+        meta_runners = [
+            {
+                "selectionId": r.get("selectionId"),
+                "runnerName": str(r.get("runnerName") or ""),
+                "handicap": r.get("handicap"),
+            }
+            for r in (m_meta.get("runners") or [])
+            if isinstance(r, dict)
+        ]
+        if not meta_runners:
+            return False
+        classified = cls._classify_market(sport_slug, m_meta, meta_runners, home_team, away_team)
+        return any(item[1] != N.MARKET_OTHER for item in classified)
+
     def _parse_prices(
         self, price_docs: Any, markets: Dict[str, _MarketMeta], *,
         raw_ref: str, strict: bool = False,
@@ -384,10 +426,14 @@ class BetfairSportsbookScraper(BaseScraper):
                     "status": odds_status,
                 })
             url = f"https://www.betfair.es/apuestas/{url_sport}/{_slugify(competition)}/{_slugify(home + ' ' + away)}/e-{event_id}"
+            is_boost_mkt = bool(
+                _BOOST_MARKET_RE.search(str(metadata.get("marketType") or ""))
+                or _BOOST_MARKET_RE.search(str(metadata.get("marketName") or ""))
+            )
             for runner, market_type, selection, period, line, variant in self._classify_market(
                 sport, metadata, runners, home, away
             ):
-                if opts.get("skip_other", False) and market_type == N.MARKET_OTHER:
+                if opts.get("skip_other", False) and market_type == N.MARKET_OTHER and not is_boost_mkt:
                     continue
                 record = OddsRecord(
                     bookmaker=self.key, sport=sport, market_type=market_type, selection=selection,
@@ -430,12 +476,81 @@ class BetfairSportsbookScraper(BaseScraper):
 
         return self._run_event_check(check)
 
+    def _select_price_market_ids(
+        self,
+        all_market_meta: Dict[str, _MarketMeta],
+        *,
+        max_markets: int,
+        reorder_live_last: bool,
+    ) -> List[str]:
+        """Prioritza boosts/mercats principals i rota els secundaris dins el límit de lots."""
+        now = utcnow()
+        now_ts = now.timestamp()
+        if max_markets <= 0 or len(all_market_meta) <= max_markets:
+            selected = list(all_market_meta.keys())
+        else:
+            core: List[Tuple[int, float, str]] = []
+            secondary: List[Tuple[int, float, str]] = []
+            for mid, meta in all_market_meta.items():
+                m_meta = meta[0]
+                start_dt = meta[5]
+                m_type = str(m_meta.get("marketType") or "").upper()
+                m_name = str(m_meta.get("marketName") or "")
+                hrs = (start_dt - now).total_seconds() / 3600.0 if start_dt is not None else 0.0
+                start_ts_or_0 = start_dt.timestamp() if start_dt is not None else 0.0
+                start_ts_or_far = start_dt.timestamp() if start_dt is not None else float("inf")
+
+                if _BOOST_MARKET_RE.search(m_type) or _BOOST_MARKET_RE.search(m_name):
+                    core.append((0, start_ts_or_0, mid))
+                elif m_type in _MAIN_MARKET_TYPES and (start_dt is None or hrs <= 48.0):
+                    core.append((1, start_ts_or_0, mid))
+                elif (
+                    m_type in _CORE_SECONDARY_TYPES
+                    or m_type.startswith("TOTAL_CORNERS_")
+                    or m_type.endswith("_CARDS")
+                ) and (start_dt is None or hrs <= 24.0):
+                    core.append((2, start_ts_or_0, mid))
+                else:
+                    sec_prio = 0 if hrs <= 24.0 else (1 if m_type in _MAIN_MARKET_TYPES else 2)
+                    secondary.append((sec_prio, start_ts_or_far, mid))
+
+            core.sort(key=lambda item: (item[0], item[1], item[2]))
+            secondary.sort(key=lambda item: (item[0], item[1], item[2]))
+
+            selected = [mid for _, _, mid in core[:max_markets]]
+            slots = max_markets - len(selected)
+            if slots > 0 and secondary:
+                n_sec = len(secondary)
+                start = self._secondary_cursor % n_sec
+                take = min(slots, n_sec)
+                if start + take <= n_sec:
+                    picked_items = secondary[start : start + take]
+                else:
+                    first_part = secondary[start:]
+                    picked_items = first_part + secondary[: take - len(first_part)]
+                self._secondary_cursor = (start + len(picked_items)) % n_sec
+                selected.extend(mid for _, _, mid in picked_items)
+
+        if reorder_live_last:
+            selected.sort(
+                key=lambda mid: (
+                    1 if (all_market_meta[mid][5] is None or all_market_meta[mid][5].timestamp() <= now_ts) else 0,
+                    -(all_market_meta[mid][5].timestamp() if all_market_meta[mid][5] is not None else 0.0),
+                    mid,
+                )
+            )
+        return selected
+
     def fetch(self) -> List[OddsRecord]:
         self._last_bytes_transferred = 0
         opts = self.scraper_config.options
         max_events = int(opts.get("max_events_per_sport", 250))
         max_mkts = int(opts.get("max_markets_per_event", 20))
         explicit_ets = opts.get("event_type_ids")
+        skip_other = bool(opts.get("skip_other", False))
+        batch_size = max(1, int(opts.get("price_batch_size", 75)))
+        max_batches = max(0, int(opts.get("max_price_batches", 0)))
+        request_delay = max(0.0, float(opts.get("request_delay_seconds", 0.0)))
 
         records: List[OddsRecord] = []
         all_market_meta: Dict[str, _MarketMeta] = {}
@@ -475,24 +590,30 @@ class BetfairSportsbookScraper(BaseScraper):
                 if not markets_meta:
                     continue
 
-                candidate_markets: Dict[str, _MarketMeta] = {}
                 for mid, m in markets_meta.items():
                     ev_id = str(m.get("eventId") or "")
                     ev = events_meta.get(ev_id, {})
                     teams = _parse_event_teams(str(ev.get("name") or ""))
                     if not teams:
                         continue
+                    if skip_other and not self._is_useful_market(sport_slug, m, teams[0], teams[1]):
+                        continue
                     comp_id = str(ev.get("competitionId") or m.get("competitionId") or "")
                     comp = str((comps_meta.get(comp_id) or {}).get("name") or "").strip() or None
                     start_dt = _parse_iso_utc(ev.get("openDate") or m.get("marketTime"))
-                    candidate_markets[str(mid)] = (m, ev_id, *teams, comp, start_dt, sport_slug, sport_url_slug)
+                    all_market_meta[str(mid)] = (m, ev_id, *teams, comp, start_dt, sport_slug, sport_url_slug)
 
-                all_market_meta.update(candidate_markets)
-                market_ids = list(candidate_markets.keys())
-                for i in range(0, len(market_ids), 75):
-                    batch = market_ids[i : i + 75]
-                    price_docs, raw_ref = self._post_json(client, _PRICES_URL, {"marketIds": batch, "priceHistory": 0})
-                    records.extend(self._parse_prices(price_docs, candidate_markets, raw_ref=raw_ref))
+            market_ids = self._select_price_market_ids(
+                all_market_meta,
+                max_markets=max_batches * batch_size,
+                reorder_live_last=bool(max_batches > 0 or request_delay > 0.0),
+            )
+            for prices_batches_sent, i in enumerate(range(0, len(market_ids), batch_size)):
+                if request_delay > 0.0 and prices_batches_sent > 0:
+                    time.sleep(request_delay)
+                batch = market_ids[i : i + batch_size]
+                price_docs, raw_ref = self._post_json(client, _PRICES_URL, {"marketIds": batch, "priceHistory": 0})
+                records.extend(self._parse_prices(price_docs, all_market_meta, raw_ref=raw_ref))
         with self._market_meta_lock:
             self._market_meta_cache = all_market_meta
         return records

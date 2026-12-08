@@ -1180,6 +1180,9 @@ class WinamaxScraper(BaseScraper):
             )
             _append_unique(detail_records)
 
+        if opts.get("skip_other", False):
+            records = [r for r in records if r.market_type != N.MARKET_OTHER or r.is_boosted]
+
         market_type_counts = Counter(record.market_type for record in records)
         total_bytes = self._last_bytes_transferred
         self.last_coverage_metrics = {
