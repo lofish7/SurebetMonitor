@@ -76,12 +76,11 @@ _SPORTS: Dict[str, Tuple[str, str, List[Tuple[str, int]]]] = {
             ("Hándicap por juegos", 4),
         ],
     ),
-    "ice_hockey": ("OB_SP12", "hockey-hielo", [("Ganador del partido", 4)]),
-    "handball": ("OB_SP10", "balonmano", [("Ganador del partido", 4)]),
-    "volleyball": ("OB_SP25", "voleibol", [("Ganador del partido", 4)]),
+    "handball": ("OB_SP12", "balonmano", [("Ganador del partido", 4)]),
+    "mma": ("OB_SP25", "ufc-artes-marciales-mixtas", [("Ganador del partido", 4)]),
 }
 
-_CLASSIFIED_SPORTS = frozenset({"soccer", "basketball", "tennis"})
+_CLASSIFIED_SPORTS = frozenset({"soccer", "basketball", "tennis", "handball", "mma", "ice_hockey", "volleyball"})
 
 _WH_ESPORTS_TAG_RE = re.compile(
     r"\((?!(?i:women|fem\.?|femenin[oa]|ladies|reserves?|reservas?|res\.?|u\d+|chile|peru|ecuador|colombia|bolivia|paraguay|uruguay|brasil|brazil|mexico|cuba)\b)[A-Z][a-z0-9_]{3,}\)",
@@ -128,6 +127,29 @@ def _frac_to_decimal(num: Any, den: Any) -> Optional[float]:
     if dec is None:
         dec = round(1.0 + (float(n_int) / float(d_int)), 2)
     return dec if dec > 1.0 else None
+
+
+def _match_participant_side(sel_name: str, participants: Optional[Tuple[str, ...]]) -> Optional[str]:
+    if N._clean_label(sel_name) in ("empate", "empat", "draw", "x"):
+        return N.SEL_DRAW
+    if not participants or len(participants) < 2:
+        return None
+    c_sel = N.clean_team_name(sel_name)
+    c_home = N.clean_team_name(participants[0])
+    c_away = N.clean_team_name(participants[1])
+    if not c_sel:
+        return None
+    if c_sel == c_home and c_sel != c_away:
+        return N.SEL_HOME
+    if c_sel == c_away and c_sel != c_home:
+        return N.SEL_AWAY
+    s_h = N.token_sort_ratio(c_sel, c_home) if c_home else 0.0
+    s_a = N.token_sort_ratio(c_sel, c_away) if c_away else 0.0
+    if s_h >= 85.0 and s_h > s_a + 10.0:
+        return N.SEL_HOME
+    if s_a >= 85.0 and s_a > s_h + 10.0:
+        return N.SEL_AWAY
+    return None
 
 
 class WilliamHillScraper(BaseScraper):
@@ -282,6 +304,36 @@ class WilliamHillScraper(BaseScraper):
             if token == "|Static Game Handicap Betting|":
                 sel = N.SEL_HOME if stype == "home" else (N.SEL_AWAY if stype == "away" else sel_name)
                 return N.MARKET_HANDICAP, sel, "ft", N.home_handicap_line(sel, s.get("name"), label=True), "games"
+
+        n_sels = len(m.get("selections") or [])
+        if sport in ("handball", "ice_hockey"):
+            if token in ("|Match Betting|", "|Full Time Result|", "|Ganador del partido|", "|Match Result|"):
+                if n_sels == 3 or (n_sels == 0 and fb in ("H", "D", "A")):
+                    sel = (
+                        N.SEL_HOME if fb == "H"
+                        else (N.SEL_DRAW if fb == "D"
+                        else (N.SEL_AWAY if fb == "A" else N.canonical_selection(sel_name, N.MARKET_1X2)))
+                    )
+                    if sel not in (N.SEL_HOME, N.SEL_DRAW, N.SEL_AWAY):
+                        sel = _match_participant_side(sel_name, participants) or sel_name
+                    if sel in (N.SEL_HOME, N.SEL_DRAW, N.SEL_AWAY):
+                        return N.MARKET_1X2, sel, "ft", None, None
+                elif n_sels == 2:
+                    sel = (
+                        N.SEL_HOME if (fb == "H" or stype == "home")
+                        else (N.SEL_AWAY if (fb == "A" or stype == "away") else (_match_participant_side(sel_name, participants) or sel_name))
+                    )
+                    if sel in (N.SEL_HOME, N.SEL_AWAY):
+                        return N.MARKET_MONEYLINE, sel, "ft", None, None
+
+        if sport in ("mma", "volleyball"):
+            if token in ("|Bout Betting|", "|Fight Betting|", "|Match Betting|", "|Ganador del partido|") and n_sels in (0, 2):
+                sel = (
+                    N.SEL_HOME if (fb == "H" or stype == "home")
+                    else (N.SEL_AWAY if (fb == "A" or stype == "away") else (_match_participant_side(sel_name, participants) or sel_name))
+                )
+                if sel in (N.SEL_HOME, N.SEL_AWAY):
+                    return N.MARKET_MONEYLINE, sel, "ft", None, None
 
         return N.MARKET_OTHER, sel_name or str(s.get("id") or "unknown"), None, (
             str(m.get("line")) if m.get("line") is not None else None

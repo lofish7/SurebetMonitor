@@ -89,7 +89,7 @@
       "include_live": false,
       "max_pages": 15,
       "competition_batch_size": 10,
-      "request_delay_seconds": 1.6,
+      "request_delay_seconds": 1.8,
       "request_jitter_seconds": 0.4,
       "config_cache_ttl_seconds": 21600,
       "verify_cache_ttl_seconds": 45,

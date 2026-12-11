@@ -1079,7 +1079,7 @@ def test_williamhill_waf_pacing_config_cache_skip_unclassified_and_escalating_co
     raw_wh = json.loads((Path(__file__).resolve().parents[1] / "config" / "default_config.json").read_text(encoding="utf-8"))["scrapers"]["williamhill"]
     assert "sports" not in raw_wh
     assert raw_wh["max_pages"] == 15
-    assert cfg.scrapers["williamhill"].options["request_delay_seconds"] == 1.6
+    assert cfg.scrapers["williamhill"].options["request_delay_seconds"] == 1.8
     assert cfg.scrapers["williamhill"].options["request_jitter_seconds"] == 0.4
     assert cfg.scrapers["williamhill"].options["verify_cache_ttl_seconds"] == 45
     assert cfg.scrapers["williamhill"].options["max_verify_requests_per_5min"] == 12
@@ -1151,6 +1151,51 @@ def test_williamhill_waf_pacing_config_cache_skip_unclassified_and_escalating_co
             }
         ],
     }
+    sample_hb = {
+        "id": "EV_WH_HB",
+        "name": "Suiza (fem.) - Romania (fem.)",
+        "startDateTime": "2026-12-12T18:00:00Z",
+        "competitionId": "C_HB",
+        "isInPlay": False,
+        "pathname": "suiza-fem-romania-fem",
+        "markets": [
+            {
+                "id": "M_HB",
+                "marketGroupNameToken": "|Match Betting|",
+                "active": True,
+                "displayed": True,
+                "settled": False,
+                "status": "A",
+                "selections": [
+                    {"id": "S_HB1", "name": "Suiza (fem.)", "currentPriceNum": 3, "currentPriceDen": 1, "active": True, "displayed": True, "settled": False, "status": "A"},
+                    {"id": "S_HBX", "name": "Empate", "currentPriceNum": 12, "currentPriceDen": 1, "active": True, "displayed": True, "settled": False, "status": "A"},
+                    {"id": "S_HB2", "name": "Romania (fem.)", "currentPriceNum": 29, "currentPriceDen": 100, "active": True, "displayed": True, "settled": False, "status": "A"},
+                ],
+            }
+        ],
+    }
+    sample_mma = {
+        "id": "EV_WH_MMA",
+        "name": "Charles Oliveira - Diego Lopes",
+        "startDateTime": "2026-12-12T23:00:00Z",
+        "competitionId": "C_UFC",
+        "isInPlay": False,
+        "pathname": "charles-oliveira-diego-lopes",
+        "markets": [
+            {
+                "id": "M_MMA",
+                "marketGroupNameToken": "|Bout Betting|",
+                "active": True,
+                "displayed": True,
+                "settled": False,
+                "status": "A",
+                "selections": [
+                    {"id": "S_M1", "name": "Charles Oliveira", "currentPriceNum": 4, "currentPriceDen": 5, "active": True, "displayed": True, "settled": False, "status": "A"},
+                    {"id": "S_M2", "name": "Diego Lopes", "currentPriceNum": 1, "currentPriceDen": 1, "active": True, "displayed": True, "settled": False, "status": "A"},
+                ],
+            }
+        ],
+    }
 
     calls = []
     mode = {"status": 200}
@@ -1177,11 +1222,17 @@ def test_williamhill_waf_pacing_config_cache_skip_unclassified_and_escalating_co
                 return _FakeResp(200, {"competitionFilters": [{"competitions": [
                     {"competition_id": "C_ES", "name": "LaLiga", "hasMatches": True},
                     {"competition_id": "C_ES_2", "name": "LaLiga", "hasMatches": True},
+                    {"competition_id": "C_HB", "name": "European Championship Women", "hasMatches": True},
+                    {"competition_id": "C_UFC", "name": "UFC 335", "hasMatches": True},
                 ]}]})
             if "OB_SP9" in url and (params or {}).get("marketType") == "Total de goles Más/Menos 2.5 goles":
                 return _FakeResp(200, {"events": [sample_ou], "hasMore": False})
             if "OB_SP9" in url and (params or {}).get("marketType") == "Ambos equipos marcarán":
                 return _FakeResp(200, {"events": [sample_btts], "hasMore": False})
+            if "OB_SP12" in url:
+                return _FakeResp(200, {"events": [sample_hb], "hasMore": False})
+            if "OB_SP25" in url:
+                return _FakeResp(200, {"events": [sample_mma], "hasMore": False})
             return _FakeResp(200, {"events": [], "hasMore": False})
 
         def close(self):
@@ -1189,12 +1240,23 @@ def test_williamhill_waf_pacing_config_cache_skip_unclassified_and_escalating_co
 
     monkeypatch.setattr("scrapers.williamhill.creq", SimpleNamespace(Session=_FakeSess))
 
-    # 1. skip_other=True only queries classified sports (OB_SP9, OB_SP27, OB_SP24)
+    # 1. skip_other=True queries all 5 classified real sports (OB_SP9, OB_SP27, OB_SP24, OB_SP12 handball, OB_SP25 mma) and skips dead OB_SP10
     recs1 = wh.fetch()
-    assert len(recs1) == 4
-    assert not any(sp in u for (u, _) in calls for sp in ("OB_SP12", "OB_SP10", "OB_SP25"))
+    assert len(recs1) == 9
+    assert not any("OB_SP10" in u for (u, _) in calls)
     cfg_calls_1 = [u for (u, _) in calls if u.endswith("/configuration")]
-    assert len(cfg_calls_1) == 3
+    assert len(cfg_calls_1) == 5
+    hb_recs = [(r.sport, r.market_type, r.selection) for r in recs1 if r.event_id == "EV_WH_HB"]
+    mma_recs = [(r.sport, r.market_type, r.selection) for r in recs1 if r.event_id == "EV_WH_MMA"]
+    assert hb_recs == [
+        ("handball", N.MARKET_1X2, N.SEL_HOME),
+        ("handball", N.MARKET_1X2, N.SEL_DRAW),
+        ("handball", N.MARKET_1X2, N.SEL_AWAY),
+    ]
+    assert mma_recs == [
+        ("mma", N.MARKET_MONEYLINE, N.SEL_HOME),
+        ("mma", N.MARKET_MONEYLINE, N.SEL_AWAY),
+    ]
 
     # 2. Second fetch reuses cached /configuration (0 extra /configuration requests)
     calls.clear()
