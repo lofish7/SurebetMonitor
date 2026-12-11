@@ -26,6 +26,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from core.config import configure_raw_persistence, load_config  # noqa: E402
 from core.errors import ConfigError              # noqa: E402
 from storage.database import Database            # noqa: E402
+from storage.local_prediccions_hook import trigger_local_prediccions_winamax_refresh  # noqa: E402
 from scrapers import SCRAPERS, build_scraper     # noqa: E402
 from core.logging_setup import setup_logging     # noqa: E402
 
@@ -117,6 +118,13 @@ def main(argv: list | None = None) -> int:
                 )
         finally:
             db.close()
+        if args.save and scraper.key == "winamax" and result.status == "ok":
+            trigger_local_prediccions_winamax_refresh(
+                config.storage.db_path,
+                bookmaker=scraper.key,
+                status=result.status,
+                wait_seconds=20.0,
+            )
     return 0 if result.status in ("ok", "partial") else 1
 
 

@@ -1068,3 +1068,155 @@ def test_winamax_paf_skip_other_keeps_boosts_and_default_config_tuned(monkeypatc
     monkeypatch.setattr(paf_sc, "_records", lambda *a, **kw: iter(paf_recs))
     paf_out = paf_sc._fetch_kambi_live()
     assert [(r.market_type, r.is_boosted) for r in paf_out] == [(N.MARKET_1X2, False), (N.MARKET_OTHER, True)]
+
+
+def test_williamhill_waf_pacing_config_cache_skip_unclassified_and_escalating_cooldown(monkeypatch, tmp_path: Path):
+    import json
+    from core.config import load_config
+    from core.errors import BlockedError
+
+    cfg = load_config()
+    raw_wh = json.loads((Path(__file__).resolve().parents[1] / "config" / "default_config.json").read_text(encoding="utf-8"))["scrapers"]["williamhill"]
+    assert "sports" not in raw_wh
+    assert raw_wh["max_pages"] == 15
+    assert cfg.scrapers["williamhill"].options["request_delay_seconds"] == 1.6
+    assert cfg.scrapers["williamhill"].options["request_jitter_seconds"] == 0.4
+    assert cfg.scrapers["williamhill"].options["verify_cache_ttl_seconds"] == 45
+    assert cfg.scrapers["williamhill"].options["max_verify_requests_per_5min"] == 12
+    assert cfg.scrapers["williamhill"].options["block_cooldown_seconds"] == 3600
+    assert cfg.scrapers["williamhill"].options["block_cooldown_max_seconds"] == 14400
+
+    breaker_file = tmp_path / "breaker_wh.json"
+    monkeypatch.setattr("scrapers.williamhill.worktree_path", lambda rel: breaker_file)
+    monkeypatch.setattr("scrapers.williamhill.time.sleep", lambda s: None)
+
+    wh = WilliamHillScraper(
+        AppConfig(),
+        ScraperConfig(
+            key="williamhill",
+            options={
+                "skip_other": True,
+                "max_pages": 1,
+                "request_delay_seconds": 0,
+                "config_cache_ttl_seconds": 3600,
+                "verify_cache_ttl_seconds": 45,
+                "max_verify_requests_per_5min": 1,
+                "block_cooldown_seconds": 3600,
+                "block_cooldown_max_seconds": 14400,
+            },
+        ),
+    )
+
+    sample_ou = {
+        "id": "EV_WH_A",
+        "name": "Sevilla - Betis",
+        "startDateTime": "2026-12-12T20:00:00Z",
+        "competitionId": "C_ES",
+        "isInPlay": False,
+        "pathname": "sevilla-betis",
+        "markets": [
+            {
+                "id": "M_OU",
+                "marketGroupNameToken": "|Total Match Goals Over/Under 2.5|",
+                "active": True,
+                "displayed": True,
+                "settled": False,
+                "status": "A",
+                "selections": [
+                    {"id": "S_O", "name": "Más de 2.5", "selectionType": "over", "currentPriceNum": 1, "currentPriceDen": 1, "active": True, "displayed": True, "settled": False, "status": "A"},
+                    {"id": "S_U", "name": "Menos de 2.5", "selectionType": "under", "currentPriceNum": 4, "currentPriceDen": 5, "active": True, "displayed": True, "settled": False, "status": "A"},
+                ],
+            }
+        ],
+    }
+    sample_btts = {
+        "id": "EV_WH_B",
+        "name": "Madrid - Getafe",
+        "startDateTime": "2026-12-12T21:00:00Z",
+        "competitionId": "C_ES_2",
+        "isInPlay": False,
+        "pathname": "madrid-getafe",
+        "markets": [
+            {
+                "id": "M_BTTS",
+                "marketGroupNameToken": "|Both Teams To Score?|",
+                "active": True,
+                "displayed": True,
+                "settled": False,
+                "status": "A",
+                "selections": [
+                    {"id": "S_Y", "name": "Sí", "currentPriceNum": 1, "currentPriceDen": 1, "active": True, "displayed": True, "settled": False, "status": "A"},
+                    {"id": "S_N", "name": "No", "currentPriceNum": 4, "currentPriceDen": 5, "active": True, "displayed": True, "settled": False, "status": "A"},
+                ],
+            }
+        ],
+    }
+
+    calls = []
+    mode = {"status": 200}
+
+    class _FakeResp:
+        def __init__(self, status_code, payload=None):
+            self.status_code = status_code
+            self.content = b"{}"
+            self.headers = {}
+            self._payload = payload or {}
+
+        def json(self):
+            return self._payload
+
+    class _FakeSess:
+        def __init__(self, *a, **kw):
+            self.headers = {}
+
+        def get(self, url, params=None, timeout=None):
+            calls.append((url, dict(params or {})))
+            if mode["status"] == 403:
+                return _FakeResp(403)
+            if url.endswith("/configuration"):
+                return _FakeResp(200, {"competitionFilters": [{"competitions": [
+                    {"competition_id": "C_ES", "name": "LaLiga", "hasMatches": True},
+                    {"competition_id": "C_ES_2", "name": "LaLiga", "hasMatches": True},
+                ]}]})
+            if "OB_SP9" in url and (params or {}).get("marketType") == "Total de goles Más/Menos 2.5 goles":
+                return _FakeResp(200, {"events": [sample_ou], "hasMore": False})
+            if "OB_SP9" in url and (params or {}).get("marketType") == "Ambos equipos marcarán":
+                return _FakeResp(200, {"events": [sample_btts], "hasMore": False})
+            return _FakeResp(200, {"events": [], "hasMore": False})
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("scrapers.williamhill.creq", SimpleNamespace(Session=_FakeSess))
+
+    # 1. skip_other=True only queries classified sports (OB_SP9, OB_SP27, OB_SP24)
+    recs1 = wh.fetch()
+    assert len(recs1) == 4
+    assert not any(sp in u for (u, _) in calls for sp in ("OB_SP12", "OB_SP10", "OB_SP25"))
+    cfg_calls_1 = [u for (u, _) in calls if u.endswith("/configuration")]
+    assert len(cfg_calls_1) == 3
+
+    # 2. Second fetch reuses cached /configuration (0 extra /configuration requests)
+    calls.clear()
+    wh.fetch()
+    assert [u for (u, _) in calls if u.endswith("/configuration")] == []
+
+    # 3. fetch_event respects max_verify_requests_per_5min=1
+    calls.clear()
+    snap1 = wh.fetch_event("EV_WH_A", market_id="M_OU", sport="soccer", phase=Phase.PREMATCH)
+    assert snap1 is not None and len(snap1) == 2 and len(calls) == 1
+    snap2 = wh.fetch_event("EV_WH_B", market_id="M_BTTS", sport="soccer", phase=Phase.PREMATCH)
+    assert snap2 is None and len(calls) == 1
+
+    # 4. Consecutive 403 blocks escalate cooldown 3600 -> 7200 -> 14400 (capped)
+    mode["status"] = 403
+    observed_cds = []
+    for _ in range(4):
+        with pytest.raises(BlockedError):
+            wh.fetch()
+        observed_cds.append(round(wh._cooldown_store.get_remaining("williamhill"), -1))
+        data = json.loads(breaker_file.read_text(encoding="utf-8"))
+        data["williamhill"]["suspended_until_epoch"] = 0
+        breaker_file.write_text(json.dumps(data), encoding="utf-8")
+
+    assert observed_cds == [3600.0, 7200.0, 14400.0, 14400.0]

@@ -36,6 +36,7 @@ from engine.matcher import find_arbitrage_opportunities  # noqa: E402
 from scrapers import SCRAPERS, build_scraper             # noqa: E402
 from scrapers.base import BaseScraper, ScraperRunResult  # noqa: E402
 from storage.database import Database                    # noqa: E402
+from storage.local_prediccions_hook import trigger_local_prediccions_winamax_refresh  # noqa: E402
 from storage.supabase_publisher import SupabasePublisher, serialize_opportunity  # noqa: E402
 
 
@@ -126,6 +127,10 @@ def _persist_scraper_result(
         cpu_seconds=result.cpu_seconds,
         error=result.error,
     )
+    if scraper.key == "winamax" and result.status == "ok":
+        trigger_local_prediccions_winamax_refresh(
+            db.db_path, bookmaker=scraper.key, status=result.status
+        )
     return saved_count
 
 
