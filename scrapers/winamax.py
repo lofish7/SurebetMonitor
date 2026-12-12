@@ -85,11 +85,41 @@ _NBA_PLAYER_PROP_BETS: Dict[int, str] = {
     9177: "stocks",
 }
 
+_NBA_PLAYER_PROP_MILESTONE_BETS: Dict[int, str] = {
+    9060: "points",
+    9067: "assists",
+    9068: "rebounds",
+    9070: "threes",
+    9178: "pra",
+    9179: "pa",
+    9180: "ra",
+    9181: "pr",
+    9182: "steals",
+    9183: "blocks",
+    9184: "turnovers",
+    9185: "stocks",
+}
+
+_SOCCER_PLAYER_PROP_MILESTONE_BETS: Dict[int, Tuple[str, Optional[str]]] = {
+    1677: ("shots", "count"),
+    1678: ("shots_on_target", "count"),
+    1577: ("fouls_committed", "count"),
+    1578: ("fouls_won", "count"),
+    1415: ("assists", "count"),
+    40: ("goals", None),
+    9001: ("goals", "goals"),
+    1680: ("cards", None),
+}
+
+_NON_PLAYER_LABELS = frozenset({"", "ninguno", "ningun", "nadie", "empate", "otros", "otro", "no", "unknown"})
+_PRIORITY_EXCLUDE_RE = re.compile(r"\b(?:women|femenin[oa]|f\.|ladies|u19|u21|u23|sub[-\s]?19|sub[-\s]?21|wnba|2k|g[-\s]?league)\b", re.IGNORECASE)
+
 
 # Resultat, període, variant. Els IDs sense captura es contrasten amb l'etiqueta.
 _WINAMAX_MARKETS = {
     1: (N.MARKET_1X2, "ft", None), 60: (N.MARKET_1X2, "1h", None),
     11: (N.MARKET_MONEYLINE, "ft", "dnb"),
+    64: (N.MARKET_MONEYLINE, "1h", "dnb"),
     219: (N.MARKET_MONEYLINE, "ft", None), 186: (N.MARKET_MONEYLINE, "ft", None),
     202: (N.MARKET_MONEYLINE, "set_1", None), 203: (N.MARKET_MONEYLINE, "set_2", None),
     204: (N.MARKET_MONEYLINE, "set_3", None),
@@ -100,16 +130,52 @@ _WINAMAX_MARKETS = {
     92: (N.MARKET_OVER_UNDER, "2h", "goals_away"),
     29: (N.MARKET_BTTS, "ft", None), 75: (N.MARKET_BTTS, "1h", None),
     95: (N.MARKET_BTTS, "2h", None),
-    166: (N.MARKET_OVER_UNDER, "ft", "corners"), 177: (N.MARKET_OVER_UNDER, "1h", "corners"),
+    165: (N.MARKET_HANDICAP, "ft", "corners"),
+    166: (N.MARKET_OVER_UNDER, "ft", "corners"),
+    167: (N.MARKET_OVER_UNDER, "ft", "corners_home"),
+    168: (N.MARKET_OVER_UNDER, "ft", "corners_away"),
+    172: (N.MARKET_ODD_EVEN, "ft", "corners"),
+    177: (N.MARKET_OVER_UNDER, "1h", "corners"),
+    183: (N.MARKET_ODD_EVEN, "1h", "corners"),
     139: (N.MARKET_OVER_UNDER, "ft", "cards"), 152: (N.MARKET_OVER_UNDER, "1h", "cards"),
+    26: (N.MARKET_ODD_EVEN, "ft", "goals"),
+    74: (N.MARKET_ODD_EVEN, "1h", "goals"),
+    9223: (N.MARKET_OVER_UNDER, "ft", "shots"),
+    9224: (N.MARKET_OVER_UNDER, "ft", "shots_home"),
+    9225: (N.MARKET_OVER_UNDER, "ft", "shots_away"),
+    9226: (N.MARKET_OVER_UNDER, "ft", "shots_on_target"),
+    9227: (N.MARKET_OVER_UNDER, "ft", "shots_on_target_home"),
+    9228: (N.MARKET_OVER_UNDER, "ft", "shots_on_target_away"),
+    9428: (N.MARKET_OVER_UNDER, "ft", "offsides"),
+    9429: (N.MARKET_OVER_UNDER, "ft", "offsides_home"),
+    9430: (N.MARKET_OVER_UNDER, "ft", "offsides_away"),
+    9432: (N.MARKET_OVER_UNDER, "ft", "fouls"),
+    9433: (N.MARKET_OVER_UNDER, "ft", "fouls_home"),
+    9434: (N.MARKET_OVER_UNDER, "ft", "fouls_away"),
     225: (N.MARKET_OVER_UNDER, "ft", "points"), 227: (N.MARKET_OVER_UNDER, "ft", "points_home"),
     228: (N.MARKET_OVER_UNDER, "ft", "points_away"),
+    229: (N.MARKET_ODD_EVEN, "ft", "points"),
+    9127: (N.MARKET_OVER_UNDER, "ft", "threes"),
+    9128: (N.MARKET_OVER_UNDER, "ft", "threes_home"),
+    9129: (N.MARKET_OVER_UNDER, "ft", "threes_away"),
+    236: (N.MARKET_OVER_UNDER, "q1", "points"),
+    756: (N.MARKET_OVER_UNDER, "q1", "points_home"),
+    757: (N.MARKET_OVER_UNDER, "q1", "points_away"),
+    302: (N.MARKET_MONEYLINE, "q1", "dnb"),
+    303: (N.MARKET_HANDICAP, "q1", "points"),
+    304: (N.MARKET_ODD_EVEN, "q1", "points"),
     189: (N.MARKET_OVER_UNDER, "ft", "games"), 314: (N.MARKET_OVER_UNDER, "ft", "sets"),
     16: (N.MARKET_HANDICAP, "ft", "asian_goals"), 7016: (N.MARKET_HANDICAP, "ft", "asian_goals"),
     223: (N.MARKET_HANDICAP, "ft", "points"), 66: (N.MARKET_HANDICAP, "1h", "asian_goals"),
     187: (N.MARKET_HANDICAP, "ft", "games"), 188: (N.MARKET_HANDICAP, "ft", "sets"),
 }
-_CAPTURED_MARKET_IDS = {1, 60, 11, 18, 19, 20, 68, 69, 70, 29, 75, 166, 177, 139, 152, 7016, 66}
+_CAPTURED_MARKET_IDS = {
+    1, 60, 11, 64, 18, 19, 20, 26, 68, 69, 70, 74, 29, 75,
+    165, 166, 167, 168, 172, 177, 183, 139, 152, 7016, 66,
+    9223, 9224, 9225, 9226, 9227, 9228,
+    9428, 9429, 9430, 9432, 9433, 9434,
+    229, 9127, 9128, 9129, 236, 756, 757, 302, 303, 304,
+}
 _ACTIVE_AVAILABILITY = {"active", "open", "available", "opened", "disponible", "activa", "activo"}
 _SUSPENDED_AVAILABILITY = {"suspended", "suspendida", "suspendido", "closed", "inactive", "unavailable", "bloqueado", "bloqueada"}
 _REMOVED_AVAILABILITY = {"removed", "withdrawn", "withdrawal", "retired", "retiree", "deleted", "retirada", "retirado", "eliminada", "eliminado"}
@@ -246,6 +312,10 @@ def _market_variant(label: str) -> Optional[str]:
         return "shots"
     if "fuera de juego" in low or "fueras de juego" in low:
         return "offsides"
+    if "falta" in low:
+        return "fouls"
+    if "triple" in low:
+        return "threes"
     if "juego" in low:
         return "games"
     if "punto" in low:
@@ -263,6 +333,8 @@ def _period_from_label(label: str) -> Optional[str]:
         return "1h"
     if low.startswith(("2a mitad", "2a part", "segundo tiempo", "2nd half")):
         return "2h"
+    if low.startswith(("1er cuarto", "1o cuarto", "1º cuarto", "primer cuarto", "1st quarter")):
+        return "q1"
     sets = {
         "1": r"1(?:a|o|er|st)?|primer(?:o)?",
         "2": r"2(?:a|o|do|nd)?|segundo",
@@ -353,13 +425,47 @@ def _line_from_special(special: Any) -> Optional[str]:
     return None
 
 
+def _milestone_line_from_special(special: Any, sbv_key: Optional[str]) -> Optional[str]:
+    if sbv_key is None:
+        return "0.5"
+    target = sbv_key.lower()
+    for part in str(special or "").split("|"):
+        key, _, value = part.partition("=")
+        if key.strip().lower() == target:
+            try:
+                val = float(value.strip().replace(",", "."))
+            except ValueError:
+                return None
+            if val >= 1.0:
+                return N.canonical_line(val - 0.5)
+            return None
+    return None
+
+
+def _matches_priority_competition(comp_low: str, priority_comps: List[str]) -> bool:
+    if not comp_low or not priority_comps or _PRIORITY_EXCLUDE_RE.search(comp_low):
+        return False
+    for token in priority_comps:
+        if token == "nba":
+            if re.search(r"\bnba\b", comp_low):
+                return True
+        elif token == "premier league":
+            if "premier league" in comp_low and not any(
+                bad in comp_low for bad in ("rwanda", "uganda", "kenya", "ghana", "egypt", "nigeria", "india")
+            ):
+                return True
+        elif token in comp_low:
+            return True
+    return False
+
+
 def _market_spec(market_id, sport, label, outcome_count):
     spec = _WINAMAX_MARKETS.get(market_id)
     if not spec:
         return None
     market_type, period, variant = spec
     low = N._clean_label(label)
-    if market_id in (16, 7016, 66, 223, 187, 188) and outcome_count != 2:
+    if market_id in (16, 7016, 66, 223, 187, 188, 165, 303) and outcome_count != 2:
         return (N.MARKET_OTHER, period, None)
     if market_id == 1 and sport != "soccer" and outcome_count == 2:
         if sport == "basketball":
@@ -372,6 +478,13 @@ def _market_spec(market_id, sport, label, outcome_count):
         else:
             variant = None
         return (N.MARKET_MONEYLINE, period, variant)
+    if sport == "basketball" and market_id in (66, 68, 69, 70, 90, 91, 92, 74):
+        variant = {
+            "asian_goals": "points",
+            "goals": "points",
+            "goals_home": "points_home",
+            "goals_away": "points_away",
+        }.get(variant, variant)
     if market_id not in _CAPTURED_MARKET_IDS:
         metric = (variant or "").split("_")[0]
         if market_type == N.MARKET_HANDICAP and (
@@ -551,14 +664,56 @@ class WinamaxScraper(BaseScraper):
     def _select_detail_events(
         self, records: List[OddsRecord], max_details: int
     ) -> Tuple[List[str], List[Dict[str, str]]]:
+        priority_comps = [
+            str(c).strip().lower()
+            for c in (self.scraper_config.options.get("priority_competitions") or [])
+            if str(c).strip()
+        ]
+        cursors = self._load_detail_cursors()
+        selected: List[str] = []
+        checkpoints: List[Dict[str, str]] = []
+
+        if priority_comps and max_details > 0:
+            priority_slots = max(0, min(max_details, int(self.scraper_config.options.get("priority_slots", 16))))
+            priority_max_hours = float(self.scraper_config.options.get("priority_max_hours", 30.0))
+            event_info: Dict[str, Tuple[str, str, Optional[datetime]]] = {}
+            for record in records:
+                if not record.event_id or record.is_boosted:
+                    continue
+                eid = str(record.event_id)
+                comp_low = str(record.competition or "").strip().lower()
+                prev = event_info.get(eid)
+                if prev is None or (not prev[1] and comp_low) or (prev[2] is None and record.start_time_utc is not None):
+                    event_info[eid] = (record.sport, comp_low or (prev[1] if prev else ""), record.start_time_utc or (prev[2] if prev else None))
+
+            now = utcnow()
+            prio_candidates: List[Tuple[int, float, int, int | str, str]] = []
+            for eid, (sport, comp_low, start_dt) in event_info.items():
+                if not _matches_priority_competition(comp_low, priority_comps):
+                    continue
+                if start_dt is not None:
+                    delta_s = (start_dt - now).total_seconds()
+                    if delta_s < -600.0 or delta_s > priority_max_hours * 3600.0:
+                        continue
+                nba_rank = 0 if (sport == "basketball" and re.search(r"\bnba\b", comp_low)) else 1
+                start_ts = start_dt.timestamp() if start_dt is not None else float("inf")
+                prio_candidates.append((nba_rank, start_ts, not eid.isdigit(), int(eid) if eid.isdigit() else eid, eid))
+
+            prio_candidates.sort(key=lambda item: (item[0], item[1], item[2], item[3]))
+            for item in prio_candidates[:priority_slots]:
+                selected.append(item[4])
+                checkpoints.append(dict(cursors))
+
+        selected_set = set(selected)
         by_sport: Dict[str, List[str]] = defaultdict(list)
         for record in records:
             if record.event_id and not record.is_boosted:
-                by_sport[record.sport].append(str(record.event_id))
+                eid = str(record.event_id)
+                if eid not in selected_set:
+                    by_sport[record.sport].append(eid)
         by_sport = {sport: sorted(set(ids), key=lambda value: (not value.isdigit(), int(value) if value.isdigit() else value))
                     for sport, ids in by_sport.items()}
 
-        cursors = self._load_detail_cursors()
         queues: Dict[str, deque[str]] = {}
         start_indexes: Dict[str, int] = {}
         for sport, ids in by_sport.items():
@@ -572,8 +727,6 @@ class WinamaxScraper(BaseScraper):
             start_sport = sport_order.index(next_sport)
             sport_order = sport_order[start_sport:] + sport_order[:start_sport]
 
-        selected: List[str] = []
-        checkpoints: List[Dict[str, str]] = []
         progress = dict(cursors)
         while queues and max_details > 0 and len(selected) < max_details:
             for sport in sport_order:
@@ -649,6 +802,7 @@ class WinamaxScraper(BaseScraper):
         market_period = _period_from_label(label)
         if mkt_id_num in (534, 8016):
             spec = (N.MARKET_OTHER, None, f"winamax_{mkt_id_num}")
+        handled_prop = False
         if mkt_id_num in _NBA_PLAYER_PROP_BETS and " - " in label:
             market_type = N.MARKET_PLAYER_PROP
             variant = _NBA_PLAYER_PROP_BETS[int(mkt_id_num)]
@@ -656,13 +810,39 @@ class WinamaxScraper(BaseScraper):
             line = _line_from_special(bet.get("specialBetValue"))
             sel_base = N.canonical_selection(str(outcome.get("label") or ""), N.MARKET_OVER_UNDER)
             selection = f"{player_name}|{sel_base}" if player_name else sel_base
-        else:
+            handled_prop = True
+        elif mkt_id_num in _NBA_PLAYER_PROP_MILESTONE_BETS and " - " in label:
+            player_name = label.rsplit(" - ", 1)[-1].strip()
+            m_line = _line_from_special(bet.get("specialBetValue"))
+            sel_base = N.canonical_selection(str(outcome.get("label") or ""), N.MARKET_OVER_UNDER)
+            if player_name and m_line and sel_base == N.SEL_OVER:
+                market_type = N.MARKET_PLAYER_PROP
+                variant = _NBA_PLAYER_PROP_MILESTONE_BETS[int(mkt_id_num)]
+                line = m_line
+                market_period = "ft"
+                selection = f"{player_name}|{N.SEL_OVER}"
+                handled_prop = True
+        elif sport == "soccer" and mkt_id_num in _SOCCER_PLAYER_PROP_MILESTONE_BETS:
+            prop_variant, sbv_key = _SOCCER_PLAYER_PROP_MILESTONE_BETS[int(mkt_id_num)]
+            player_name = str(outcome.get("label") or "").strip()
+            m_line = _milestone_line_from_special(bet.get("specialBetValue"), sbv_key)
+            if player_name and N._clean_label(player_name) not in _NON_PLAYER_LABELS and m_line:
+                market_type = N.MARKET_PLAYER_PROP
+                variant = prop_variant
+                line = m_line
+                market_period = "ft"
+                selection = f"{player_name}|{N.SEL_OVER}"
+                handled_prop = True
+
+        if not handled_prop:
             market_type = N.canonical_market_type(label)
             if market_type == N.MARKET_1X2 and sport in ("basketball", "tennis", "volleyball", "table_tennis", "badminton", "snooker", "darts", "mma", "boxing") and len(bet.get("outcomes") or []) == 2:
                 market_type = N.MARKET_MONEYLINE
             variant = _market_variant(label)
             if spec is not None:
                 market_type, market_period, variant = spec
+            if market_type == N.MARKET_DOUBLE_CHANCE and sport != "soccer":
+                market_type = N.MARKET_OTHER
             code = outcome.get("code")
             olabel = str(outcome.get("label") or "").strip()
 
@@ -726,7 +906,9 @@ class WinamaxScraper(BaseScraper):
                 else:
                     variant = variant or "winamax_overtime_unspecified"
 
-            if market_type == N.MARKET_OVER_UNDER and variant in ("goals", "corners", "cards", "points"):
+            if market_type == N.MARKET_OVER_UNDER and variant in (
+                "goals", "corners", "cards", "points", "shots", "shots_on_target", "offsides", "fouls", "threes"
+            ):
                 scope = _team_total_scope(label, match)
                 if scope:
                     variant = f"{variant}_{scope}"

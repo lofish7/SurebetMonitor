@@ -206,6 +206,47 @@ _PAF_MILESTONE_RE = re.compile(r"^(\d+)\+\s+(.+)$")
 _OPTA_NOTE_RE = re.compile(r"\s*\(settled using opta data\)\s*", re.IGNORECASE)
 
 
+_PAF_PRIORITY_TOP_LEAGUES = (
+    "laliga", "la liga", "champions league", "europa league",
+    "serie a", "bundesliga", "ligue 1", "euroleague", "euroliga",
+    "acb", "liga endesa",
+)
+_PAF_PRIORITY_EXCLUDE_RE = re.compile(
+    r"\b(?:women|femenin[oa]|ladies|u19|u21|u23|reserve|reserves|wnba|2k|rwanda|uganda|kenya|ghana|nigeria|egypt)\b",
+    re.IGNORECASE,
+)
+
+
+def _paf_detail_priority(ev: dict, phase: Phase, now: datetime) -> Tuple[int, datetime, str]:
+    sport_l = str(ev.get("sport") or "").strip().lower()
+    parts = [str(ev.get("group") or "")]
+    for node in ev.get("path") or []:
+        if isinstance(node, dict):
+            parts.extend(str(node.get(k) or "") for k in ("englishName", "termKey", "name"))
+    group_l = " ".join(parts).lower()
+    start_dt = _timestamp(ev.get("start")) or (now + timedelta(days=365))
+    hrs = (start_dt - now).total_seconds() / 3600.0
+    is_soon = -0.2 <= hrs <= 36.0
+    excluded = bool(_PAF_PRIORITY_EXCLUDE_RE.search(group_l))
+
+    if phase is Phase.PREMATCH and is_soon and not excluded:
+        if sport_l == "basketball" and re.search(r"\bnba\b", group_l):
+            prio = 0
+        elif (
+            "england" in group_l and "premier league" in group_l
+        ) or (
+            any(tok in group_l for tok in _PAF_PRIORITY_TOP_LEAGUES)
+        ):
+            prio = 1
+        else:
+            prio = 2
+    elif phase is Phase.PREMATCH:
+        prio = 2
+    else:
+        prio = 3
+    return prio, start_dt, str(ev.get("id") or "")
+
+
 def _classify_kambi_offer(
     offer: dict,
     outcome: dict,
@@ -250,6 +291,11 @@ def _classify_kambi_offer(
         if player and selection in (N.SEL_OVER, N.SEL_UNDER):
             return N.MARKET_PLAYER_PROP, f"{player}|{selection}", period, line_str, _NBA_PLAYER_PROPS[crit_en]
 
+    if sport == "basketball" and crit_l == "points scored by the player - quarter 1" and line_str:
+        player = str(outcome.get("participant") or "").strip()
+        if player and selection in (N.SEL_OVER, N.SEL_UNDER):
+            return N.MARKET_PLAYER_PROP, f"{player}|{selection}", "q1", line_str, "points"
+
     if re.search(
         r"\b(and|to win|quarter|minutes?|period|extra time|overtime only|both halves|each half|either half|winning margin|exact|highest|most)\b|\d+:\d+|\d+\s*-\s*\d+",
         crit_l,
@@ -281,6 +327,8 @@ def _classify_kambi_offer(
                 return N.MARKET_PLAYER_PROP, f"{player}|{N.SEL_OVER}", "ft", "0.5", "goals"
             if crit_l == "to give an assist":
                 return N.MARKET_PLAYER_PROP, f"{player}|{N.SEL_OVER}", "ft", "0.5", "assists"
+            if crit_l == "to get a card":
+                return N.MARKET_PLAYER_PROP, f"{player}|{N.SEL_OVER}", "ft", "0.5", "cards"
 
     if bo_type_id == 10 and selection in ("ODD", "EVEN"):
         if crit_l == "total points odd/even - including overtime" and sport == "basketball":
@@ -317,9 +365,21 @@ def _classify_kambi_offer(
             return N.MARKET_MONEYLINE, selection, period, None, variant
 
     if bo_type_id in (6, 127) and selection in (N.SEL_OVER, N.SEL_UNDER) and line_str:
-        total = re.search(r"\btotal (shots on target|goals|corners|cards|shots|points|games|sets)\b", crit_l)
+        if sport == "basketball" and "including overtime" in crit_l and "assists" in crit_l and "player" not in crit_l:
+            if crit_l == "total match assists - including overtime":
+                return N.MARKET_OVER_UNDER, selection, "ft", line_str, "assists"
+            label = N.normalize_team_name(crit_en)
+            participant = N.normalize_team_name(outcome.get("participant") or "")
+            team_sides = [
+                side for team, side in zip(participants or (), ("home", "away"))
+                if (name := N.normalize_team_name(team))
+                and (name == participant or f" {name} " in f" {label} ")
+            ]
+            if len(team_sides) == 1:
+                return N.MARKET_OVER_UNDER, selection, "ft", line_str, f"assists_{team_sides[0]}"
+        total = re.search(r"\btotal (shots on target|fouls conceded|goals|corners|cards|shots|offsides|points|games|sets)\b", crit_l)
         if total:
-            metric = total[1].replace(" ", "_")
+            metric = "fouls" if total[1] == "fouls conceded" else total[1].replace(" ", "_")
             label = N.normalize_team_name(crit_en)
             participant = N.normalize_team_name(outcome.get("participant") or "")
             team_sides = [
@@ -620,12 +680,10 @@ class PafScraper(BaseScraper):
                 logger.debug("Paf live/open error: %s", exc)
 
         if fetch_details and merged_events:
+            now_prio = self._clock()
             target_eids = sorted(
                 merged_events,
-                key=lambda eid: (
-                    merged_events[eid][1] != Phase.PREMATCH,
-                    _timestamp(merged_events[eid][0].get("start")) or self._clock() + timedelta(days=365),
-                ),
+                key=lambda eid: _paf_detail_priority(merged_events[eid][0], merged_events[eid][1], now_prio),
             )
             if max_details > 0:
                 target_eids = target_eids[:max_details]

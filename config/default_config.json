@@ -37,6 +37,9 @@
       "detail_workers": 4,
       "skip_other": true,
       "detail_queue_path": "data/tmp/winamax_detail_queue.json",
+      "priority_competitions": ["nba", "laliga", "la liga", "premier league", "champions league", "serie a", "bundesliga", "ligue 1"],
+      "priority_slots": 16,
+      "priority_max_hours": 30,
       "competitions": {}
     },
     "betway": {
@@ -80,6 +83,10 @@
       "max_price_batches": 24,
       "request_delay_seconds": 1.0,
       "rate_limit_cooldown_seconds": 600,
+      "include_nba_player_props": true,
+      "max_player_prop_events": 8,
+      "player_props_max_hours": 36,
+      "player_props_cache_ttl_seconds": 1800,
       "skip_other": true,
       "competitions": {}
     },

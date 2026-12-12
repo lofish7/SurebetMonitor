@@ -16,9 +16,14 @@ import logging
 import re
 import time
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from threading import Lock
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+try:
+    from curl_cffi import requests as creq  # type: ignore
+except ImportError:  # pragma: no cover
+    creq = None
 
 from core import normalizer as N
 from core.backoff import run_with_retries
@@ -77,6 +82,106 @@ _MAIN_MARKET_TYPES = frozenset({
 _CORE_SECONDARY_TYPES = frozenset({"HALF_TIME", "OVER_UNDER_15", "OVER_UNDER_35"})
 _MarketMeta = Tuple[Dict[str, Any], str, str, str, Optional[str], Optional[datetime], str, str]
 
+_BF_NBA_PLAYER_PROP_SUFFIXES: Dict[str, str] = {
+    "puntos": "points",
+    "rebotes": "rebounds",
+    "asistencias": "assists",
+    "triples anotados": "threes",
+    "puntos + rebotes + asistencias": "pra",
+    "puntos + rebotes": "pr",
+    "puntos + asistencias": "pa",
+    "rebotes + asistencias": "ra",
+    "robos": "steals",
+    "tapones": "blocks",
+}
+_BF_MARKET_CARD_RE = re.compile(
+    r'"urn"\s*:\s*"ppb:tbd:card:(?:expandableMarket|market):(924\.\d+)\|[^"]*"\s*,\s*"title"\s*:\s*"((?:\\.|[^"\\])+)"'
+)
+_BF_NBA_PLAYER_MARKETS_RE = re.compile(r'"SportsbookMarket"\s*:\s*\[')
+_BF_NBA_TAB_URL = "https://www.betfair.es/apuestas/baloncesto/nba/match/e-{event_id}?tab={tab}"
+
+
+def _parse_betfair_player_tab_selection_map(html: str) -> Dict[str, Dict[int, str]]:
+    """Extreu el mapa verificat jugador -> {selectionId: OVER|UNDER} de ?tab=jugador."""
+    match = _BF_NBA_PLAYER_MARKETS_RE.search(html)
+    if match is None:
+        return {}
+    arr_start = match.end() - 1
+    try:
+        markets, _ = json.JSONDecoder().raw_decode(html, arr_start)
+    except json.JSONDecodeError:
+        return {}
+    if not isinstance(markets, list):
+        return {}
+
+    raw_map: Dict[str, Dict[int, str]] = {}
+    for m in markets:
+        if not isinstance(m, dict):
+            continue
+        name = re.sub(r"\s+", " ", str(m.get("name") or "").replace("\xa0", " ")).strip()
+        if " - " not in name:
+            continue
+        player_low = name.rsplit(" - ", 1)[0].strip().lower()
+        if not player_low:
+            continue
+        pair: Dict[int, str] = {}
+        for rn in m.get("runners") or []:
+            if not isinstance(rn, dict):
+                continue
+            rt = str(rn.get("resultType") or "").upper()
+            sid = rn.get("selectionId")
+            if rt in ("OVER", "UNDER") and sid is not None and not isinstance(sid, bool):
+                try:
+                    pair[int(sid)] = rt
+                except (TypeError, ValueError):
+                    continue
+        if set(pair.values()) == {"OVER", "UNDER"} and len(pair) == 2:
+            raw_map[player_low] = pair
+    return raw_map
+
+
+def _parse_betfair_nba_prop_cards(
+    html: str, sel_map: Dict[str, Dict[int, str]], event_id: str
+) -> Dict[str, Dict[str, Any]]:
+    """Construeix metadades de mercats 2-vies NBA a partir de ?tab=todos-los-mercados."""
+    if not sel_map:
+        return {}
+    discovered: Dict[str, Dict[str, Any]] = {}
+    for match in _BF_MARKET_CARD_RE.finditer(html):
+        mid, raw_title = match.group(1), match.group(2)
+        try:
+            title = json.loads(f'"{raw_title}"')
+        except Exception:
+            title = raw_title
+        title = re.sub(r"\s+", " ", str(title).replace("\xa0", " ")).strip()
+        if " - " not in title:
+            continue
+        player, suffix = title.rsplit(" - ", 1)
+        player = player.strip()
+        variant = _BF_NBA_PLAYER_PROP_SUFFIXES.get(suffix.strip().lower())
+        if not player or not variant:
+            continue
+        pair = sel_map.get(player.lower())
+        if not pair:
+            continue
+        over_sid = next((sid for sid, rt in pair.items() if rt == "OVER"), None)
+        under_sid = next((sid for sid, rt in pair.items() if rt == "UNDER"), None)
+        if over_sid is None or under_sid is None:
+            continue
+        discovered[mid] = {
+            "marketId": mid,
+            "eventId": str(event_id),
+            "marketType": "PLAYER_PROP_2WAY",
+            "marketName": title,
+            "_player": player,
+            "_prop_variant": variant,
+            "runners": [
+                {"selectionId": over_sid, "runnerName": f"{player} Más", "resultType": "OVER", "handicap": None},
+                {"selectionId": under_sid, "runnerName": f"{player} Menos", "resultType": "UNDER", "handicap": None},
+            ],
+        }
+    return discovered
+
 
 def _parse_iso_utc(raw_date: Any) -> Optional[datetime]:
     if not raw_date:
@@ -134,6 +239,8 @@ class BetfairSportsbookScraper(BaseScraper):
         self._market_meta_lock = Lock()
         self._market_meta_cache: Dict[str, _MarketMeta] = {}
         self._secondary_cursor = 0
+        self._nba_prop_meta_cache: Dict[str, Tuple[float, Dict[str, _MarketMeta]]] = {}
+        self._web_html_cooldown_until: float = 0.0
 
     def _post_json(self, client, url: str, body: Dict[str, Any], *, verification: bool = False) -> Tuple[Any, str]:
         http_cfg = self.config.http
@@ -203,6 +310,23 @@ class BetfairSportsbookScraper(BaseScraper):
         m_type = str(m_meta.get("marketType") or "").upper()
         m_name = str(m_meta.get("marketName") or m_type)
         out: List[Tuple[Dict[str, Any], str, str, Optional[str], Optional[str], Optional[str]]] = []
+
+        if m_type == "PLAYER_PROP_2WAY" and len(runners) == 2:
+            player = str(m_meta.get("_player") or "").strip()
+            variant = str(m_meta.get("_prop_variant") or "").strip()
+            ro = next((r for r in runners if r.get("resultType") == "OVER"), None)
+            ru = next((r for r in runners if r.get("resultType") == "UNDER"), None)
+            lo = N.canonical_line(ro.get("handicap")) if ro else None
+            lu = N.canonical_line(ru.get("handicap")) if ru else None
+            if player and variant and ro and ru and lo is not None and lo == lu:
+                try:
+                    if float(lo) > 0.0:
+                        return [
+                            (ro, N.MARKET_PLAYER_PROP, f"{player}|{N.SEL_OVER}", "ft", lo, variant),
+                            (ru, N.MARKET_PLAYER_PROP, f"{player}|{N.SEL_UNDER}", "ft", lu, variant),
+                        ]
+                except ValueError:
+                    pass
 
         if m_type in ("MATCH_ODDS", "HALF_TIME") and len(runners) == 3 and sport_slug == "soccer":
             period = "1h" if m_type == "HALF_TIME" else "ft"
@@ -355,6 +479,8 @@ class BetfairSportsbookScraper(BaseScraper):
         """Retorna True si el mercat té tipus útil per a arbitratge o sembla promocional."""
         m_type = str(m_meta.get("marketType") or "")
         m_name = str(m_meta.get("marketName") or "")
+        if m_type.upper() == "PLAYER_PROP_2WAY":
+            return True
         if _BOOST_MARKET_RE.search(m_type) or _BOOST_MARKET_RE.search(m_name):
             return True
         meta_runners = [
@@ -399,6 +525,7 @@ class BetfairSportsbookScraper(BaseScraper):
             market_status = str(price.get("marketStatus") or "").upper()
             if strict and not isinstance(details, list) and market_status not in ("CLOSED", "INACTIVE", "SUSPENDED"):
                 raise ParseError("Betfair: mercat sense identificació de les seleccions")
+            m_type_upper = str(metadata.get("marketType") or "").upper()
             runners: List[Dict[str, Any]] = []
             for detail in details or []:
                 sid = str(detail.get("selectionId") or "")
@@ -418,10 +545,16 @@ class BetfairSportsbookScraper(BaseScraper):
                     odds_status = OddsStatus.ACTIVE
                 else:
                     odds_status = OddsStatus.REMOVED
+                raw_handicap = (
+                    detail.get("handicap")
+                    if m_type_upper == "PLAYER_PROP_2WAY" or runner.get("handicap") is None
+                    else runner.get("handicap", detail.get("handicap"))
+                )
                 runners.append({
                     "selectionId": runner.get("selectionId", detail.get("selectionId")),
                     "runnerName": str(runner.get("runnerName") or ""),
-                    "handicap": runner.get("handicap", detail.get("handicap")),
+                    "resultType": runner.get("resultType"),
+                    "handicap": raw_handicap,
                     "odd": odd if odd > 1.0 else None,
                     "status": odds_status,
                 })
@@ -502,14 +635,18 @@ class BetfairSportsbookScraper(BaseScraper):
 
                 if _BOOST_MARKET_RE.search(m_type) or _BOOST_MARKET_RE.search(m_name):
                     core.append((0, start_ts_or_0, mid))
-                elif m_type in _MAIN_MARKET_TYPES and (start_dt is None or hrs <= 48.0):
+                elif m_type in _MAIN_MARKET_TYPES and (start_dt is None or hrs <= 24.0):
                     core.append((1, start_ts_or_0, mid))
+                elif m_type == "PLAYER_PROP_2WAY" and (start_dt is None or hrs <= 36.0):
+                    core.append((2, start_ts_or_0, mid))
+                elif m_type in _MAIN_MARKET_TYPES and (start_dt is None or hrs <= 48.0):
+                    core.append((3, start_ts_or_0, mid))
                 elif (
                     m_type in _CORE_SECONDARY_TYPES
                     or m_type.startswith("TOTAL_CORNERS_")
                     or m_type.endswith("_CARDS")
                 ) and (start_dt is None or hrs <= 24.0):
-                    core.append((2, start_ts_or_0, mid))
+                    core.append((4, start_ts_or_0, mid))
                 else:
                     sec_prio = 0 if hrs <= 24.0 else (1 if m_type in _MAIN_MARKET_TYPES else 2)
                     secondary.append((sec_prio, start_ts_or_far, mid))
@@ -541,6 +678,117 @@ class BetfairSportsbookScraper(BaseScraper):
             )
         return selected
 
+    def _fetch_nba_prop_html(self, sess: Any, url: str) -> Optional[str]:
+        timeout = float(self.config.http.curl_timeout_seconds or self.config.http.timeout_seconds)
+        resp = sess.get(url, timeout=timeout)
+        content = getattr(resp, "content", None)
+        if content is not None:
+            self._last_bytes_transferred += len(content)
+        else:
+            self._last_bytes_transferred += len((resp.text or "").encode("utf-8", errors="ignore"))
+        status = int(resp.status_code)
+        if status in (403, 405, 429):
+            self._web_html_cooldown_until = time.monotonic() + 1800.0
+            logger.warning("Betfair web props HTTP %d a %s (pausa suau 30 min)", status, url)
+            return None
+        if status != 200:
+            logger.debug("Betfair web props HTTP %d a %s", status, url)
+            return None
+        return resp.text
+
+    def _discover_nba_player_props(
+        self,
+        nba_events: List[Tuple[str, str, str, Optional[str], Optional[datetime], str, str]],
+    ) -> Dict[str, _MarketMeta]:
+        """Descobreix player props NBA 2-vies amb memòria cau de 30 minuts i pausa suau."""
+        opts = self.scraper_config.options
+        if not opts.get("include_nba_player_props", False) or not nba_events:
+            return {}
+
+        now = utcnow()
+        max_hours = float(opts.get("player_props_max_hours", 36.0))
+        max_ev = max(0, int(opts.get("max_player_prop_events", 8)))
+        ttl_s = max(60.0, float(opts.get("player_props_cache_ttl_seconds", 1800.0)))
+        delay = max(0.0, float(opts.get("request_delay_seconds", 1.0)))
+
+        candidates: List[Tuple[str, str, str, Optional[str], datetime, str, str]] = []
+        for ev_id, home, away, comp, start_dt, sp_slug, url_slug in nba_events:
+            if start_dt is None:
+                continue
+            delta_s = (start_dt - now).total_seconds()
+            if -600.0 <= delta_s <= max_hours * 3600.0:
+                candidates.append((ev_id, home, away, comp, start_dt, sp_slug, url_slug))
+        candidates.sort(key=lambda item: (item[4], item[0]))
+        if max_ev > 0:
+            candidates = candidates[:max_ev]
+        if not candidates:
+            return {}
+
+        now_mono = time.monotonic()
+        combined: Dict[str, _MarketMeta] = {}
+        to_fetch: List[Tuple[str, str, str, Optional[str], datetime, str, str]] = []
+        for item in candidates:
+            ev_id = item[0]
+            cached = self._nba_prop_meta_cache.get(ev_id)
+            if cached is not None and now_mono < cached[0]:
+                combined.update(cached[1])
+            else:
+                to_fetch.append(item)
+
+        if not to_fetch or now_mono < self._web_html_cooldown_until or creq is None:
+            return combined
+
+        try:
+            sess = creq.Session(impersonate="chrome124")
+        except Exception as exc:
+            logger.debug("Betfair creq.Session error: %s", exc)
+            return combined
+
+        req_sent = 0
+        try:
+            for ev_id, home, away, comp, start_dt, sp_slug, url_slug in to_fetch:
+                if time.monotonic() < self._web_html_cooldown_until:
+                    break
+                if req_sent > 0 and delay > 0.0:
+                    time.sleep(delay)
+                try:
+                    html_jug = self._fetch_nba_prop_html(
+                        sess, _BF_NBA_TAB_URL.format(event_id=ev_id, tab="jugador")
+                    )
+                    req_sent += 1
+                    if html_jug is None:
+                        continue
+                    sel_map = _parse_betfair_player_tab_selection_map(html_jug)
+                    if not sel_map:
+                        self._nba_prop_meta_cache[ev_id] = (time.monotonic() + min(ttl_s, 600.0), {})
+                        continue
+                    if delay > 0.0:
+                        time.sleep(delay)
+                    html_all = self._fetch_nba_prop_html(
+                        sess, _BF_NBA_TAB_URL.format(event_id=ev_id, tab="todos-los-mercados")
+                    )
+                    req_sent += 1
+                    if html_all is None:
+                        continue
+                    prop_markets = _parse_betfair_nba_prop_cards(html_all, sel_map, ev_id)
+                except Exception as exc:
+                    logger.debug("Betfair NBA props event %s error: %s", ev_id, exc)
+                    continue
+
+                ev_meta_map: Dict[str, _MarketMeta] = {
+                    str(mid): (m_meta, ev_id, home, away, comp, start_dt, sp_slug, url_slug)
+                    for mid, m_meta in prop_markets.items()
+                }
+                cache_ttl = ttl_s if ev_meta_map else min(ttl_s, 600.0)
+                self._nba_prop_meta_cache[ev_id] = (time.monotonic() + cache_ttl, ev_meta_map)
+                combined.update(ev_meta_map)
+        finally:
+            try:
+                sess.close()
+            except Exception:
+                pass
+        return combined
+
     def fetch(self) -> List[OddsRecord]:
         self._last_bytes_transferred = 0
         opts = self.scraper_config.options
@@ -554,6 +802,7 @@ class BetfairSportsbookScraper(BaseScraper):
 
         records: List[OddsRecord] = []
         all_market_meta: Dict[str, _MarketMeta] = {}
+        nba_events_by_id: Dict[str, Tuple[str, str, str, Optional[str], Optional[datetime], str, str]] = {}
         with new_httpx_client(headers=_HEADERS, timeout=self.config.http.timeout_seconds) as client:
             event_type_ids = [int(x) for x in explicit_ets] if explicit_ets else self._discover_event_types(client)
             for et_id in event_type_ids:
@@ -596,12 +845,25 @@ class BetfairSportsbookScraper(BaseScraper):
                     teams = _parse_event_teams(str(ev.get("name") or ""))
                     if not teams:
                         continue
-                    if skip_other and not self._is_useful_market(sport_slug, m, teams[0], teams[1]):
-                        continue
                     comp_id = str(ev.get("competitionId") or m.get("competitionId") or "")
                     comp = str((comps_meta.get(comp_id) or {}).get("name") or "").strip() or None
                     start_dt = _parse_iso_utc(ev.get("openDate") or m.get("marketTime"))
+                    if (
+                        sport_slug == "basketball"
+                        and comp
+                        and re.search(r"\bnba\b", comp, re.IGNORECASE)
+                        and not re.search(r"\b(?:g\s*league|2k)\b", comp, re.IGNORECASE)
+                        and ev_id not in nba_events_by_id
+                    ):
+                        nba_events_by_id[ev_id] = (ev_id, *teams, comp, start_dt, sport_slug, sport_url_slug)
+                    if skip_other and not self._is_useful_market(sport_slug, m, teams[0], teams[1]):
+                        continue
                     all_market_meta[str(mid)] = (m, ev_id, *teams, comp, start_dt, sport_slug, sport_url_slug)
+
+            if nba_events_by_id:
+                nba_prop_meta = self._discover_nba_player_props(list(nba_events_by_id.values()))
+                for mid, meta in nba_prop_meta.items():
+                    all_market_meta.setdefault(mid, meta)
 
             market_ids = self._select_price_market_ids(
                 all_market_meta,

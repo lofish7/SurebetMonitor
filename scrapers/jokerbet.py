@@ -187,6 +187,18 @@ _MARKET_TYPE_SPEC: Dict[int, Tuple[str, str, Optional[str]]] = {
     2264: (N.MARKET_OVER_UNDER, "ft", "assists"),
     2265: (N.MARKET_OVER_UNDER, "ft", "assists_home"),
     2266: (N.MARKET_OVER_UNDER, "ft", "assists_away"),
+    2268: (N.MARKET_OVER_UNDER, "ft", "steals"),
+    2269: (N.MARKET_OVER_UNDER, "ft", "steals_home"),
+    2270: (N.MARKET_OVER_UNDER, "ft", "steals_away"),
+    2272: (N.MARKET_OVER_UNDER, "ft", "blocks"),
+    2273: (N.MARKET_OVER_UNDER, "ft", "blocks_home"),
+    2274: (N.MARKET_OVER_UNDER, "ft", "blocks_away"),
+    236: (N.MARKET_OVER_UNDER, "q1", "points"),
+    756: (N.MARKET_OVER_UNDER, "q1", "points_home"),
+    757: (N.MARKET_OVER_UNDER, "q1", "points_away"),
+    302: (N.MARKET_MONEYLINE, "q1", "dnb"),
+    303: (N.MARKET_HANDICAP, "q1", "points"),
+    304: (N.MARKET_ODD_EVEN, "q1", "points"),
     26: (N.MARKET_ODD_EVEN, "ft", "goals"),
     74: (N.MARKET_ODD_EVEN, "1h", "__sport__"),
     198: (N.MARKET_ODD_EVEN, "ft", "games"),
@@ -279,6 +291,46 @@ def _infer_other_period(market_name: str) -> Optional[str]:
     return None
 
 
+_JB_PRIORITY_TOP_LEAGUES = (
+    "spain - laliga", "laliga", "la liga", "england - premier league",
+    "italy - serie a", "germany - bundesliga", "france - ligue 1",
+    "champions league", "europa league", "euroleague", "euroliga",
+    "acb", "liga endesa",
+)
+_JB_PRIORITY_EXCLUDE_RE = re.compile(
+    r"\b(?:women|femenin[oa]|ladies|u19|u21|u23|reserve|reserves|wnba|2k|rwanda|uganda|kenya|ghana|nigeria|egypt)\b",
+    re.IGNORECASE,
+)
+
+
+def _jokerbet_detail_priority(
+    eid: int,
+    phase: Phase,
+    meta: Optional[Tuple[str, str, Optional[datetime]]],
+    now: datetime,
+) -> Tuple[int, float, int]:
+    sport_slug, comp_low, start_dt = meta or ("", "", None)
+    start_ts = start_dt.timestamp() if start_dt is not None else float("inf")
+    hrs = ((start_dt - now).total_seconds() / 3600.0) if start_dt is not None else 0.0
+    is_soon = (start_dt is None) or (-0.2 <= hrs <= 36.0)
+    excluded = bool(_JB_PRIORITY_EXCLUDE_RE.search(comp_low))
+
+    if phase is Phase.PREMATCH and is_soon and not excluded:
+        if sport_slug == "basketball" and re.search(r"\bnba\b", comp_low):
+            prio = 0
+        elif ("premier league" in comp_low and "england" in comp_low) or any(
+            tok in comp_low for tok in _JB_PRIORITY_TOP_LEAGUES if "premier league" not in tok
+        ):
+            prio = 1
+        else:
+            prio = 2
+    elif phase is Phase.PREMATCH:
+        prio = 2
+    else:
+        prio = 3
+    return prio, start_ts, int(eid)
+
+
 class JokerbetScraper(BaseScraper):
     key = "jokerbet"
     name = "Jokerbet Espanya"
@@ -289,6 +341,7 @@ class JokerbetScraper(BaseScraper):
         self._last_bytes_transferred = 0
         self._bytes_lock = threading.Lock()
         self._options = self._load_options()
+        self._event_meta: Dict[int, Tuple[str, str, Optional[datetime]]] = {}
 
     def _load_options(self) -> Dict[str, Any]:
         opts: Dict[str, Any] = {
@@ -881,6 +934,25 @@ class JokerbetScraper(BaseScraper):
 
         event_phases: Dict[int, Phase] = {}
         fallback_by_event: Dict[int, List[OddsRecord]] = {}
+        self._event_meta = {}
+
+        def _record_event_meta(ev_obj: Dict[str, Any], cats_by_id: Dict[int, Dict[str, Any]], champs_by_id: Dict[int, Dict[str, Any]]) -> None:
+            eid = int(ev_obj["id"])
+            sp_slug = _sport_slug(ev_obj.get("sportId"))
+            cat_name = None
+            champ_name = None
+            try:
+                if ev_obj.get("catId") is not None:
+                    cat_name = (cats_by_id.get(int(ev_obj["catId"])) or {}).get("name")
+            except (TypeError, ValueError):
+                pass
+            try:
+                if ev_obj.get("champId") is not None:
+                    champ_name = (champs_by_id.get(int(ev_obj["champId"])) or {}).get("name")
+            except (TypeError, ValueError):
+                pass
+            comp_low = (f"{cat_name} - {champ_name}" if (cat_name and champ_name) else (champ_name or cat_name or "")).lower()
+            self._event_meta[eid] = (sp_slug, comp_low, _parse_iso_utc(ev_obj.get("startDate")))
 
         for i in range(0, len(champ_ids), batch_size):
             batch = champ_ids[i : i + batch_size]
@@ -889,10 +961,13 @@ class JokerbetScraper(BaseScraper):
                 payload, raw_ref = self._fetch_json(self.build_events_url(batch, page=page))
                 if not payload:
                     break
+                cats_by_id = _index_by_id(payload.get("categories"))
+                champs_by_id = _index_by_id(payload.get("champs"))
                 for ev in payload.get("events") or []:
                     if isinstance(ev, dict) and ev.get("id") is not None:
                         eid = int(ev["id"])
                         event_phases.setdefault(eid, Phase.LIVE if ev.get("isLive") else Phase.PREMATCH)
+                        _record_event_meta(ev, cats_by_id, champs_by_id)
                 if need_summary:
                     for rec in self.parse_upcoming(payload, raw_ref=raw_ref):
                         if rec.event_id:
@@ -908,6 +983,8 @@ class JokerbetScraper(BaseScraper):
                 payload, raw_ref = self._fetch_json(self.build_livenow_url(sport_id=0, event_count=100, page=page))
                 if not payload:
                     break
+                cats_by_id = _index_by_id(payload.get("categories"))
+                champs_by_id = _index_by_id(payload.get("champs"))
                 live_evs = payload.get("events") or []
                 for ev in live_evs:
                     if not isinstance(ev, dict) or ev.get("id") is None:
@@ -916,6 +993,7 @@ class JokerbetScraper(BaseScraper):
                         continue
                     eid = int(ev["id"])
                     event_phases[eid] = Phase.LIVE
+                    _record_event_meta(ev, cats_by_id, champs_by_id)
                 if need_summary:
                     for rec in self.parse_upcoming(payload, raw_ref=raw_ref, phase_override=Phase.LIVE):
                         if rec.event_id and int(rec.event_id) in event_phases:
@@ -953,7 +1031,11 @@ class JokerbetScraper(BaseScraper):
             return summary_records
 
         max_details = int(self._options.get("max_event_details", 0))
-        items = list(event_phases.items())
+        now_prio = utcnow()
+        items = sorted(
+            event_phases.items(),
+            key=lambda kv: _jokerbet_detail_priority(kv[0], kv[1], self._event_meta.get(kv[0]), now_prio),
+        )
         if max_details > 0:
             items = items[:max_details]
 
