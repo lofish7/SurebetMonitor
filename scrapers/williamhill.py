@@ -76,7 +76,16 @@ _SPORTS: Dict[str, Tuple[str, str, List[Tuple[str, int]]]] = {
             ("Hándicap por juegos", 4),
         ],
     ),
+    "ice_hockey": (
+        "OB_SP26",
+        "hockey-hielo",
+        [
+            ("Ganador del partido", 4),
+            ("Apuestas a los 60 minutos", 4),
+        ],
+    ),
     "handball": ("OB_SP12", "balonmano", [("Ganador del partido", 4)]),
+    "volleyball": ("OB_SP30", "voleibol", [("Ganador del partido", 4)]),
     "mma": ("OB_SP25", "ufc-artes-marciales-mixtas", [("Ganador del partido", 4)]),
 }
 
@@ -307,7 +316,7 @@ class WilliamHillScraper(BaseScraper):
 
         n_sels = len(m.get("selections") or [])
         if sport in ("handball", "ice_hockey"):
-            if token in ("|Match Betting|", "|Full Time Result|", "|Ganador del partido|", "|Match Result|"):
+            if token in ("|60 Minutes Betting|", "|Match Betting|", "|Full Time Result|", "|Ganador del partido|", "|Match Result|"):
                 if n_sels == 3 or (n_sels == 0 and fb in ("H", "D", "A")):
                     sel = (
                         N.SEL_HOME if fb == "H"
@@ -325,6 +334,13 @@ class WilliamHillScraper(BaseScraper):
                     )
                     if sel in (N.SEL_HOME, N.SEL_AWAY):
                         return N.MARKET_MONEYLINE, sel, "ft", None, None
+            if sport == "ice_hockey" and token in ("|Money Line|", "|Money Line Live|") and n_sels in (0, 2):
+                sel = (
+                    N.SEL_HOME if (fb == "H" or stype == "home")
+                    else (N.SEL_AWAY if (fb == "A" or stype == "away") else (_match_participant_side(sel_name, participants) or sel_name))
+                )
+                if sel in (N.SEL_HOME, N.SEL_AWAY):
+                    return N.MARKET_MONEYLINE, sel, "ft", None, None
 
         if sport in ("mma", "volleyball"):
             if token in ("|Bout Betting|", "|Fight Betting|", "|Match Betting|", "|Ganador del partido|") and n_sels in (0, 2):

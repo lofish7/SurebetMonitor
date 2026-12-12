@@ -1079,10 +1079,10 @@ def test_williamhill_waf_pacing_config_cache_skip_unclassified_and_escalating_co
     raw_wh = json.loads((Path(__file__).resolve().parents[1] / "config" / "default_config.json").read_text(encoding="utf-8"))["scrapers"]["williamhill"]
     assert "sports" not in raw_wh
     assert raw_wh["max_pages"] == 15
-    assert cfg.scrapers["williamhill"].options["request_delay_seconds"] == 1.8
-    assert cfg.scrapers["williamhill"].options["request_jitter_seconds"] == 0.4
+    assert cfg.scrapers["williamhill"].options["request_delay_seconds"] == 2.0
+    assert cfg.scrapers["williamhill"].options["request_jitter_seconds"] == 0.5
     assert cfg.scrapers["williamhill"].options["verify_cache_ttl_seconds"] == 45
-    assert cfg.scrapers["williamhill"].options["max_verify_requests_per_5min"] == 12
+    assert cfg.scrapers["williamhill"].options["max_verify_requests_per_5min"] == 8
     assert cfg.scrapers["williamhill"].options["block_cooldown_seconds"] == 3600
     assert cfg.scrapers["williamhill"].options["block_cooldown_max_seconds"] == 14400
 
@@ -1196,6 +1196,86 @@ def test_williamhill_waf_pacing_config_cache_skip_unclassified_and_escalating_co
             }
         ],
     }
+    sample_ih_ml = {
+        "id": "EV_WH_IH",
+        "name": "Finlandia - Suecia",
+        "startDateTime": "2026-12-12T17:00:00Z",
+        "competitionId": "C_IH",
+        "isInPlay": False,
+        "pathname": "finlandia-suecia",
+        "markets": [
+            {
+                "id": "M_IH_ML",
+                "marketGroupNameToken": "|Money Line|",
+                "active": True,
+                "displayed": True,
+                "settled": False,
+                "status": "A",
+                "selections": [
+                    {"id": "S_IH1", "name": "Finlandia", "fbResult": "H", "currentPriceNum": 1, "currentPriceDen": 1, "active": True, "displayed": True, "settled": False, "status": "A"},
+                    {"id": "S_IH2", "name": "Suecia", "fbResult": "A", "currentPriceNum": 4, "currentPriceDen": 5, "active": True, "displayed": True, "settled": False, "status": "A"},
+                ],
+            },
+            {
+                "id": "M_IH_TOT",
+                "marketGroupNameToken": "|Total Match Goals Static|",
+                "line": 5.5,
+                "active": True,
+                "displayed": True,
+                "settled": False,
+                "status": "A",
+                "selections": [
+                    {"id": "S_IHO", "name": "Más de 5.5 goles", "selectionType": "over", "currentPriceNum": 1, "currentPriceDen": 1, "active": True, "displayed": True, "settled": False, "status": "A"},
+                    {"id": "S_IHU", "name": "Menos de 5.5 goles", "selectionType": "under", "currentPriceNum": 4, "currentPriceDen": 5, "active": True, "displayed": True, "settled": False, "status": "A"},
+                ],
+            },
+        ],
+    }
+    sample_ih_60 = {
+        "id": "EV_WH_IH",
+        "name": "Finlandia - Suecia",
+        "startDateTime": "2026-12-12T17:00:00Z",
+        "competitionId": "C_IH",
+        "isInPlay": False,
+        "pathname": "finlandia-suecia",
+        "markets": [
+            {
+                "id": "M_IH_60",
+                "marketGroupNameToken": "|60 Minutes Betting|",
+                "active": True,
+                "displayed": True,
+                "settled": False,
+                "status": "A",
+                "selections": [
+                    {"id": "S_601", "name": "Finlandia", "fbResult": "H", "currentPriceNum": 6, "currentPriceDen": 5, "active": True, "displayed": True, "settled": False, "status": "A"},
+                    {"id": "S_60X", "name": "Empate", "fbResult": "D", "currentPriceNum": 3, "currentPriceDen": 1, "active": True, "displayed": True, "settled": False, "status": "A"},
+                    {"id": "S_602", "name": "Suecia", "fbResult": "A", "currentPriceNum": 7, "currentPriceDen": 5, "active": True, "displayed": True, "settled": False, "status": "A"},
+                ],
+            }
+        ],
+    }
+    sample_vb = {
+        "id": "EV_WH_VB",
+        "name": "Galatasaray (W) - Afyon (W)",
+        "startDateTime": "2026-12-12T16:00:00Z",
+        "competitionId": "C_VB",
+        "isInPlay": False,
+        "pathname": "galatasaray-afyon",
+        "markets": [
+            {
+                "id": "M_VB",
+                "marketGroupNameToken": "|Match Betting|",
+                "active": True,
+                "displayed": True,
+                "settled": False,
+                "status": "A",
+                "selections": [
+                    {"id": "S_VB1", "name": "Galatasaray (W)", "fbResult": "H", "currentPriceNum": 1, "currentPriceDen": 2, "active": True, "displayed": True, "settled": False, "status": "A"},
+                    {"id": "S_VB2", "name": "Afyon (W)", "fbResult": "A", "currentPriceNum": 2, "currentPriceDen": 1, "active": True, "displayed": True, "settled": False, "status": "A"},
+                ],
+            }
+        ],
+    }
 
     calls = []
     mode = {"status": 200}
@@ -1222,15 +1302,23 @@ def test_williamhill_waf_pacing_config_cache_skip_unclassified_and_escalating_co
                 return _FakeResp(200, {"competitionFilters": [{"competitions": [
                     {"competition_id": "C_ES", "name": "LaLiga", "hasMatches": True},
                     {"competition_id": "C_ES_2", "name": "LaLiga", "hasMatches": True},
+                    {"competition_id": "C_IH", "name": "International", "hasMatches": True},
                     {"competition_id": "C_HB", "name": "European Championship Women", "hasMatches": True},
+                    {"competition_id": "C_VB", "name": "Turkey League", "hasMatches": True},
                     {"competition_id": "C_UFC", "name": "UFC 335", "hasMatches": True},
                 ]}]})
             if "OB_SP9" in url and (params or {}).get("marketType") == "Total de goles Más/Menos 2.5 goles":
                 return _FakeResp(200, {"events": [sample_ou], "hasMore": False})
             if "OB_SP9" in url and (params or {}).get("marketType") == "Ambos equipos marcarán":
                 return _FakeResp(200, {"events": [sample_btts], "hasMore": False})
+            if "OB_SP26" in url and (params or {}).get("marketType") == "Ganador del partido":
+                return _FakeResp(200, {"events": [sample_ih_ml], "hasMore": False})
+            if "OB_SP26" in url and (params or {}).get("marketType") == "Apuestas a los 60 minutos":
+                return _FakeResp(200, {"events": [sample_ih_60], "hasMore": False})
             if "OB_SP12" in url:
                 return _FakeResp(200, {"events": [sample_hb], "hasMore": False})
+            if "OB_SP30" in url:
+                return _FakeResp(200, {"events": [sample_vb], "hasMore": False})
             if "OB_SP25" in url:
                 return _FakeResp(200, {"events": [sample_mma], "hasMore": False})
             return _FakeResp(200, {"events": [], "hasMore": False})
@@ -1240,14 +1328,27 @@ def test_williamhill_waf_pacing_config_cache_skip_unclassified_and_escalating_co
 
     monkeypatch.setattr("scrapers.williamhill.creq", SimpleNamespace(Session=_FakeSess))
 
-    # 1. skip_other=True queries all 5 classified real sports (OB_SP9, OB_SP27, OB_SP24, OB_SP12 handball, OB_SP25 mma) and skips dead OB_SP10
+    # 1. skip_other=True queries all 7 classified real sports (OB_SP9, OB_SP27, OB_SP24, OB_SP26, OB_SP12, OB_SP30, OB_SP25) and skips dead OB_SP10
     recs1 = wh.fetch()
-    assert len(recs1) == 9
+    assert len(recs1) == 16
     assert not any("OB_SP10" in u for (u, _) in calls)
     cfg_calls_1 = [u for (u, _) in calls if u.endswith("/configuration")]
-    assert len(cfg_calls_1) == 5
+    assert len(cfg_calls_1) == 7
+    ih_recs = sorted((r.sport, r.market_type, r.selection) for r in recs1 if r.event_id == "EV_WH_IH")
+    vb_recs = [(r.sport, r.market_type, r.selection) for r in recs1 if r.event_id == "EV_WH_VB"]
     hb_recs = [(r.sport, r.market_type, r.selection) for r in recs1 if r.event_id == "EV_WH_HB"]
     mma_recs = [(r.sport, r.market_type, r.selection) for r in recs1 if r.event_id == "EV_WH_MMA"]
+    assert ih_recs == sorted([
+        ("ice_hockey", N.MARKET_MONEYLINE, N.SEL_HOME),
+        ("ice_hockey", N.MARKET_MONEYLINE, N.SEL_AWAY),
+        ("ice_hockey", N.MARKET_1X2, N.SEL_HOME),
+        ("ice_hockey", N.MARKET_1X2, N.SEL_DRAW),
+        ("ice_hockey", N.MARKET_1X2, N.SEL_AWAY),
+    ])
+    assert vb_recs == [
+        ("volleyball", N.MARKET_MONEYLINE, N.SEL_HOME),
+        ("volleyball", N.MARKET_MONEYLINE, N.SEL_AWAY),
+    ]
     assert hb_recs == [
         ("handball", N.MARKET_1X2, N.SEL_HOME),
         ("handball", N.MARKET_1X2, N.SEL_DRAW),
