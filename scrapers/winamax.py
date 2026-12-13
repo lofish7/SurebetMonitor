@@ -118,6 +118,7 @@ _PRIORITY_EXCLUDE_RE = re.compile(r"\b(?:women|femenin[oa]|f\.|ladies|u19|u21|u2
 # Resultat, període, variant. Els IDs sense captura es contrasten amb l'etiqueta.
 _WINAMAX_MARKETS = {
     1: (N.MARKET_1X2, "ft", None), 60: (N.MARKET_1X2, "1h", None),
+    10: (N.MARKET_DOUBLE_CHANCE, "ft", None), 63: (N.MARKET_DOUBLE_CHANCE, "1h", None),
     11: (N.MARKET_MONEYLINE, "ft", "dnb"),
     64: (N.MARKET_MONEYLINE, "1h", "dnb"),
     219: (N.MARKET_MONEYLINE, "ft", None), 186: (N.MARKET_MONEYLINE, "ft", None),
@@ -139,6 +140,8 @@ _WINAMAX_MARKETS = {
     183: (N.MARKET_ODD_EVEN, "1h", "corners"),
     139: (N.MARKET_OVER_UNDER, "ft", "cards"), 152: (N.MARKET_OVER_UNDER, "1h", "cards"),
     26: (N.MARKET_ODD_EVEN, "ft", "goals"),
+    27: (N.MARKET_ODD_EVEN, "ft", "goals_home"),
+    28: (N.MARKET_ODD_EVEN, "ft", "goals_away"),
     74: (N.MARKET_ODD_EVEN, "1h", "goals"),
     9223: (N.MARKET_OVER_UNDER, "ft", "shots"),
     9224: (N.MARKET_OVER_UNDER, "ft", "shots_home"),
@@ -170,7 +173,7 @@ _WINAMAX_MARKETS = {
     187: (N.MARKET_HANDICAP, "ft", "games"), 188: (N.MARKET_HANDICAP, "ft", "sets"),
 }
 _CAPTURED_MARKET_IDS = {
-    1, 60, 11, 64, 18, 19, 20, 26, 68, 69, 70, 74, 29, 75,
+    1, 10, 60, 63, 11, 64, 18, 19, 20, 26, 27, 28, 68, 69, 70, 74, 29, 75,
     165, 166, 167, 168, 172, 177, 183, 139, 152, 7016, 66,
     9223, 9224, 9225, 9226, 9227, 9228,
     9428, 9429, 9430, 9432, 9433, 9434,
@@ -500,7 +503,7 @@ def _market_spec(market_id, sport, label, outcome_count):
         if period != "ft" and _period_from_label(label) != period:
             return (N.MARKET_OTHER, period, None)
     if sport == "basketball" and period == "ft":
-        if market_type == N.MARKET_MONEYLINE:
+        if market_type == N.MARKET_MONEYLINE and variant != "dnb":
             variant = "incl_ot" if "prorroga incluida" in low or "incluyendo prorroga" in low else None
         elif variant and variant.startswith("points"):
             if "sin prorroga" in low or "tiempo reglamentario" in low:
@@ -866,6 +869,8 @@ class WinamaxScraper(BaseScraper):
                     selection = N.canonical_selection(olabel, market_type)
             elif market_type == N.MARKET_DOUBLE_CHANCE:
                 selection = self._resolve_double_chance(olabel, match) or N.canonical_selection(olabel, market_type)
+                if len(bet.get("outcomes") or []) != 3 or selection not in ("HOME_OR_DRAW", "HOME_OR_AWAY", "DRAW_OR_AWAY"):
+                    market_type = N.MARKET_OTHER
             elif market_type == N.MARKET_MONEYLINE:
                 c1 = str(match.get("competitor1Name") or "")
                 c2 = str(match.get("competitor2Name") or "")
@@ -897,7 +902,7 @@ class WinamaxScraper(BaseScraper):
                     variant or f"winamax_{raw_market_id or 'unknown'}"
                 )
 
-            if sport == "basketball" and market_type == N.MARKET_MONEYLINE and (market_period or "ft") == "ft":
+            if sport == "basketball" and market_type == N.MARKET_MONEYLINE and variant != "dnb" and (market_period or "ft") == "ft":
                 low_label = N._clean_label(label)
                 if "prorroga incluida" in low_label or "incluyendo prorroga" in low_label:
                     variant = "incl_ot"
@@ -912,6 +917,16 @@ class WinamaxScraper(BaseScraper):
                 scope = _team_total_scope(label, match)
                 if scope:
                     variant = f"{variant}_{scope}"
+            elif market_type == N.MARKET_ODD_EVEN and spec is None:
+                scope = _team_total_scope(label, match)
+                if scope and variant in ("goals", "corners", "cards", "points"):
+                    variant = f"{variant}_{scope}"
+                elif any(tok in N._clean_label(label) for tok in (" por ", "marcado", "equipo")):
+                    market_type = N.MARKET_OTHER
+                    if olabel:
+                        selection = olabel
+                    source_label = N._clean_label(label)[:80]
+                    variant = f"winamax_{raw_market_id or 'unknown'}:{source_label}" if source_label else f"winamax_{raw_market_id or 'unknown'}"
 
         status = _availability_status(bet, outcome)
         decimal_odds: Optional[float] = None

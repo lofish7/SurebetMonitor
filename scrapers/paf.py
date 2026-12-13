@@ -204,6 +204,77 @@ _PAF_MILESTONE_RE = re.compile(r"^(\d+)\+\s+(.+)$")
 
 
 _OPTA_NOTE_RE = re.compile(r"\s*\(settled using opta data\)\s*", re.IGNORECASE)
+_PERIOD_STRIP_RE = re.compile(
+    r"\b(?:(?:1st|first|2nd|second)\s+half|[1-5](?:st|nd|rd|th)\s+set|set\s+[1-5])\b",
+    re.IGNORECASE,
+)
+_TIME_QUAL_STRIP_RE = re.compile(
+    r"\b(?:including\s+overtime|excluding\s+overtime|regular\s+time)\b",
+    re.IGNORECASE,
+)
+
+
+def _kambi_participant_aliases(
+    event: dict,
+    participants: Optional[Tuple[str, ...]],
+) -> Tuple[Tuple[str, ...], Tuple[str, ...]]:
+    """Recull tots els noms (localitzats i en anglès) de local i visitant."""
+    home_names: List[str] = []
+    away_names: List[str] = []
+    if participants:
+        if len(participants) >= 1 and (t0 := _text(participants[0])):
+            home_names.append(t0)
+        if len(participants) >= 2 and (t1 := _text(participants[1])):
+            away_names.append(t1)
+
+    raw_parts = event.get("participants")
+    if isinstance(raw_parts, list):
+        for p in raw_parts:
+            if not isinstance(p, dict):
+                continue
+            target = home_names if p.get("home") is True else (away_names if p.get("home") is False else None)
+            if target is not None:
+                for key in ("englishName", "name"):
+                    if val := _text(p.get(key)):
+                        target.append(val)
+
+    en_name = _text(event.get("englishName")) or ""
+    delim = _text(event.get("nameDelimiter")) or "-"
+    if en_name:
+        if delim == "@" and en_name.count(" @ ") == 1:
+            away_en, home_en = en_name.split(" @ ", 1)
+            if away_en.strip():
+                away_names.append(away_en.strip())
+            if home_en.strip():
+                home_names.append(home_en.strip())
+        elif en_name.count(f" {delim} ") == 1:
+            home_en, away_en = en_name.split(f" {delim} ", 1)
+            if home_en.strip():
+                home_names.append(home_en.strip())
+            if away_en.strip():
+                away_names.append(away_en.strip())
+
+    home_dedup = tuple(dict.fromkeys(home_names))
+    away_dedup = tuple(dict.fromkeys(away_names))
+    return home_dedup, away_dedup
+
+
+def _resolve_team_side_from_remainder(
+    rem_norm: str,
+    participant_norm: str,
+    home_norms: Set[str],
+    away_norms: Set[str],
+) -> Optional[str]:
+    """Resol exclusivament 'home' o 'away' quan el residu identifica un únic equip."""
+    if rem_norm in ("", "team", "team total") and participant_norm:
+        sides = [side for side, norms in (("home", home_norms), ("away", away_norms)) if participant_norm in norms]
+        return sides[0] if len(sides) == 1 else None
+    if rem_norm:
+        m_conn = re.fullmatch(r"(?:(?:won\s+)?by|for)\s+(.+)", rem_norm)
+        cand = m_conn.group(1) if m_conn else rem_norm
+        sides = [side for side, norms in (("home", home_norms), ("away", away_norms)) if cand in norms]
+        return sides[0] if len(sides) == 1 else None
+    return None
 
 
 _PAF_PRIORITY_TOP_LEAGUES = (
@@ -253,6 +324,7 @@ def _classify_kambi_offer(
     *,
     sport: str,
     participants: Optional[Tuple[str, ...]],
+    participant_aliases: Optional[Tuple[Tuple[str, ...], Tuple[str, ...]]] = None,
 ) -> Tuple[str, str, Optional[str], Optional[str], Optional[str]]:
     """Resol (market_type, selection, market_period, market_line, market_variant).
 
@@ -364,50 +436,59 @@ def _classify_kambi_offer(
             variant = "incl_ot" if "including overtime" in crit_l else None
             return N.MARKET_MONEYLINE, selection, period, None, variant
 
+    if participant_aliases is not None:
+        home_norms = {n for name in participant_aliases[0] if (n := N.normalize_team_name(name))}
+        away_norms = {n for name in participant_aliases[1] if (n := N.normalize_team_name(name))}
+    else:
+        home_norms = {N.normalize_team_name(participants[0])} if (participants and len(participants) >= 1 and participants[0]) else set()
+        away_norms = {N.normalize_team_name(participants[1])} if (participants and len(participants) >= 2 and participants[1]) else set()
+        home_norms.discard("")
+        away_norms.discard("")
+
     if bo_type_id in (6, 127) and selection in (N.SEL_OVER, N.SEL_UNDER) and line_str:
+        participant_norm = N.normalize_team_name(outcome.get("participant") or "")
         if sport == "basketball" and "including overtime" in crit_l and "assists" in crit_l and "player" not in crit_l:
             if crit_l == "total match assists - including overtime":
                 return N.MARKET_OVER_UNDER, selection, "ft", line_str, "assists"
-            label = N.normalize_team_name(crit_en)
-            participant = N.normalize_team_name(outcome.get("participant") or "")
-            team_sides = [
-                side for team, side in zip(participants or (), ("home", "away"))
-                if (name := N.normalize_team_name(team))
-                and (name == participant or f" {name} " in f" {label} ")
-            ]
-            if len(team_sides) == 1:
-                return N.MARKET_OVER_UNDER, selection, "ft", line_str, f"assists_{team_sides[0]}"
+            rem_a = _TIME_QUAL_STRIP_RE.sub(" ", _PERIOD_STRIP_RE.sub(" ", crit_l))
+            rem_a = re.sub(r"\btotal\b|\bassists\b", " ", rem_a)
+            side_a = _resolve_team_side_from_remainder(N.normalize_team_name(rem_a), participant_norm, home_norms, away_norms)
+            if side_a is not None:
+                return N.MARKET_OVER_UNDER, selection, "ft", line_str, f"assists_{side_a}"
         total = re.search(r"\btotal (shots on target|fouls conceded|goals|corners|cards|shots|offsides|points|games|sets)\b", crit_l)
         if total:
             metric = "fouls" if total[1] == "fouls conceded" else total[1].replace(" ", "_")
-            label = N.normalize_team_name(crit_en)
-            participant = N.normalize_team_name(outcome.get("participant") or "")
-            team_sides = [
-                side for team, side in zip(participants or (), ("home", "away"))
-                if (name := N.normalize_team_name(team))
-                and (name == participant or f" {name} " in f" {label} ")
-            ]
-            team_total = " by " in crit_l or "team total" in crit_l or len(team_sides) > 0
-            if len(team_sides) == 1:
-                metric = f"{metric}_{team_sides[0]}"
-            if not team_total or len(team_sides) == 1:
+            rem = crit_l[:total.start()] + " " + crit_l[total.end():]
+            rem = _TIME_QUAL_STRIP_RE.sub(" ", _PERIOD_STRIP_RE.sub(" ", rem))
+            rem_norm = N.normalize_team_name(rem)
+            if rem_norm == "" and not participant_norm:
+                matched_metric: Optional[str] = metric
+            else:
+                side = _resolve_team_side_from_remainder(rem_norm, participant_norm, home_norms, away_norms)
+                matched_metric = f"{metric}_{side}" if side is not None else None
+            if matched_metric is not None:
                 if sport == "basketball" and period == "ft" and "including overtime" not in crit_l:
-                    metric += "_regulation" if "excluding overtime" in crit_l else "_paf"
-                return N.MARKET_OVER_UNDER, selection, period, line_str, metric
+                    matched_metric += "_regulation" if "excluding overtime" in crit_l else "_paf"
+                elif sport == "ice_hockey" and period == "ft" and "including overtime" in crit_l:
+                    matched_metric += "_incl_ot"
+                return N.MARKET_OVER_UNDER, selection, period, line_str, matched_metric
 
     if bo_type_id == 1 and selection in (N.SEL_HOME, N.SEL_AWAY) and line_str:
         line_str = N.home_handicap_line(selection, line_str)
-        if "asian handicap" in crit_l and "3-way" not in crit_l:
-            return N.MARKET_HANDICAP, selection, period, line_str, "asian_corners" if "corner" in crit_l else "asian_goals"
-        if "point spread" in crit_l and (period != "ft" or "including overtime" in crit_l):
+        hcap_norm = N.normalize_team_name(_TIME_QUAL_STRIP_RE.sub(" ", _PERIOD_STRIP_RE.sub(" ", crit_l)))
+        if hcap_norm in ("asian handicap", "asian handicap corners", "corners asian handicap", "asian corners handicap"):
+            return N.MARKET_HANDICAP, selection, period, line_str, "asian_corners" if "corner" in hcap_norm else "asian_goals"
+        if hcap_norm == "point spread" and (period != "ft" or "including overtime" in crit_l):
             return N.MARKET_HANDICAP, selection, period, line_str, "points"
-        if "set handicap" in crit_l:
+        if hcap_norm == "set handicap":
             return N.MARKET_HANDICAP, selection, period, line_str, "sets"
-        if "game handicap" in crit_l:
+        if hcap_norm == "game handicap":
             return N.MARKET_HANDICAP, selection, period, line_str, "games"
 
     if "both teams to score" in crit_l and selection in (N.SEL_YES, N.SEL_NO):
-        return N.MARKET_BTTS, selection, period, None, None
+        btts_norm = N.normalize_team_name(_TIME_QUAL_STRIP_RE.sub(" ", _PERIOD_STRIP_RE.sub(" ", crit_l)))
+        if btts_norm == "both teams to score":
+            return N.MARKET_BTTS, selection, period, None, None
 
     # Fallback lossless
     mkt_id = _identifier(offer.get("id"), "betoffer.id")
@@ -807,6 +888,7 @@ class PafScraper(BaseScraper):
         participants = tuple(
             name for key in ("homeName", "awayName") if (name := _text(event.get(key)))
         )
+        participant_aliases = _kambi_participant_aliases(event, participants or None)
 
         for item in offers:
             offer = _object(item, "betoffer")
@@ -824,7 +906,11 @@ class PafScraper(BaseScraper):
 
                 if use_kambi_classifier:
                     mtype, selection, mperiod, mline, mvariant = _classify_kambi_offer(
-                        offer, outcome, sport=sport_slug, participants=participants or None
+                        offer,
+                        outcome,
+                        sport=sport_slug,
+                        participants=participants or None,
+                        participant_aliases=participant_aliases,
                     )
                 else:
                     outcome_type = _text(outcome.get("type")) or selection_id
